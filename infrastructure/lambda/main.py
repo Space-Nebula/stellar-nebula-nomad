@@ -3,6 +3,8 @@ import os
 import urllib.request
 import urllib.error
 
+import utils.transport
+import utils.session
 SOROBAN_RPC_URL = os.environ.get(
     "SOROBAN_RPC_URL",
     "https://soroban-rpc.example.com",
