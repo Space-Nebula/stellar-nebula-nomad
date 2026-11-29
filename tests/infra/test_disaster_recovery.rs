@@ -55,7 +55,10 @@ fn restore_rejects_archives_without_checksums() {
 #[test]
 fn backup_enforces_a_minimum_retention_floor() {
     let backup = read("scripts/backup.sh");
-    assert!(backup.contains("BACKUP_MIN_KEEP"), "backup.sh lost the retention floor");
+    assert!(
+        backup.contains("BACKUP_MIN_KEEP"),
+        "backup.sh lost the retention floor"
+    );
     assert!(
         backup.contains("snapshots_succeeded"),
         "backup.sh must record Horizon snapshot success"
@@ -65,12 +68,7 @@ fn backup_enforces_a_minimum_retention_floor() {
 #[test]
 fn runbook_documents_all_four_scenarios_and_targets() {
     let runbook = read("DISASTER_RECOVERY.md");
-    for scenario in [
-        "Scenario 1",
-        "Scenario 2",
-        "Scenario 3",
-        "Scenario 4",
-    ] {
+    for scenario in ["Scenario 1", "Scenario 2", "Scenario 3", "Scenario 4"] {
         assert!(runbook.contains(scenario), "runbook missing {scenario}");
     }
     assert!(runbook.contains("< 1 hour"), "runbook missing RTO target");
@@ -85,10 +83,22 @@ fn runbook_documents_all_four_scenarios_and_targets() {
 fn scenario_suite_report_records_a_passing_run() {
     let report = read("docs/DISASTER_RECOVERY_TEST_RESULTS.md");
     assert!(report.contains("S1 Corrupt contract"), "missing S1 result");
-    assert!(report.contains("S2 Lost operator keys"), "missing S2 result");
-    assert!(report.contains("S3 Horizon/RPC outage"), "missing S3 result");
-    assert!(report.contains("S4 Full infrastructure loss"), "missing S4 result");
-    assert!(report.contains("7 passed, 0 failed"), "scenario suite is not all green");
+    assert!(
+        report.contains("S2 Lost operator keys"),
+        "missing S2 result"
+    );
+    assert!(
+        report.contains("S3 Horizon/RPC outage"),
+        "missing S3 result"
+    );
+    assert!(
+        report.contains("S4 Full infrastructure loss"),
+        "missing S4 result"
+    );
+    assert!(
+        report.contains("7 passed, 0 failed"),
+        "scenario suite is not all green"
+    );
 }
 
 #[test]

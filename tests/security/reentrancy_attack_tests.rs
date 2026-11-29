@@ -91,7 +91,10 @@ fn attack_01_reentrant_callback_is_blocked() {
     let (env, id) = setup();
     let client = VaultClient::new(&env, &id);
     assert_eq!(client.try_withdraw(&true), Err(Ok(AttackError::Reentered)));
-    assert!(!client.locked(), "failed nested call must not leave the lock held");
+    assert!(
+        !client.locked(),
+        "failed nested call must not leave the lock held"
+    );
 }
 
 #[test]
@@ -107,7 +110,10 @@ fn attack_02_honest_call_succeeds_and_releases_lock() {
 fn attack_03_cross_function_reentrancy_is_blocked() {
     let (env, id) = setup();
     let client = VaultClient::new(&env, &id);
-    assert_eq!(client.try_nested_function(), Err(Ok(AttackError::Reentered)));
+    assert_eq!(
+        client.try_nested_function(),
+        Err(Ok(AttackError::Reentered))
+    );
     assert!(!client.locked());
     assert_eq!(client.withdraw(&false), 1);
 }

@@ -1,8 +1,9 @@
 use super::types::*;
 use crate::player_profile;
 use crate::reputation;
+use crate::resource_minter;
 use crate::rewards;
-use soroban_sdk::{symbol_short, Address, Env, Symbol, Vec};
+use soroban_sdk::{symbol_short, Address, Env, String, Symbol, Vec};
 
 ///
 /// Nodes are added afterwards with [`add_quest_node`]; the first node added
@@ -29,7 +30,7 @@ pub fn define_chain(env: &Env, creator: Address, name: Symbol) -> Result<u64, Qu
     };
     env.storage()
         .persistent()
-        .set(&QuestKey::Chain(chain_id), &chain);
+        .set(&QuestKey::QuestChain(chain_id), &chain);
 
     env.events().publish(
         (symbol_short!("quest"), symbol_short!("chaindef")),
@@ -63,7 +64,7 @@ pub fn add_quest_node(
     let mut chain: QuestChain = env
         .storage()
         .persistent()
-        .get(&QuestKey::Chain(chain_id))
+        .get(&QuestKey::QuestChain(chain_id))
         .ok_or(QuestError::ChainNotFound)?;
 
     if chain.creator != creator {
@@ -119,7 +120,7 @@ pub fn add_quest_node(
     }
     env.storage()
         .persistent()
-        .set(&QuestKey::Chain(chain_id), &chain);
+        .set(&QuestKey::QuestChain(chain_id), &chain);
 
     env.events().publish(
         (symbol_short!("quest"), symbol_short!("nodeadd")),
@@ -137,7 +138,7 @@ pub fn validate_chain(env: &Env, chain_id: u64) -> Result<(), QuestError> {
     let chain: QuestChain = env
         .storage()
         .persistent()
-        .get(&QuestKey::Chain(chain_id))
+        .get(&QuestKey::QuestChain(chain_id))
         .ok_or(QuestError::ChainNotFound)?;
 
     // Node IDs are globally sequential, so walking from the root over the
@@ -168,14 +169,14 @@ pub fn validate_chain(env: &Env, chain_id: u64) -> Result<(), QuestError> {
 
 // ─── Active-quest bookkeeping ─────────────────────────────────────────────────
 
-fn active_quests(env: &Env, player: &Address) -> Vec<u64> {
+pub(crate) fn active_quests(env: &Env, player: &Address) -> Vec<u64> {
     env.storage()
         .persistent()
         .get(&QuestKey::ActiveQuests(player.clone()))
         .unwrap_or_else(|| Vec::new(env))
 }
 
-fn push_active(env: &Env, player: &Address, quest_id: u64) -> Result<(), QuestError> {
+pub(crate) fn push_active(env: &Env, player: &Address, quest_id: u64) -> Result<(), QuestError> {
     let mut active = active_quests(env, player);
     if active.len() >= MAX_ACTIVE_QUESTS {
         return Err(QuestError::TooManyActiveQuests);
@@ -187,7 +188,7 @@ fn push_active(env: &Env, player: &Address, quest_id: u64) -> Result<(), QuestEr
     Ok(())
 }
 
-fn remove_active(env: &Env, player: &Address, quest_id: u64) {
+pub(crate) fn remove_active(env: &Env, player: &Address, quest_id: u64) {
     let active = active_quests(env, player);
     let mut remaining = Vec::new(env);
     for id in active.iter() {
@@ -200,21 +201,25 @@ fn remove_active(env: &Env, player: &Address, quest_id: u64) {
         .set(&QuestKey::ActiveQuests(player.clone()), &remaining);
 }
 
-fn save_state(env: &Env, state: &QuestState) {
+pub(crate) fn save_state(env: &Env, state: &QuestState) {
     env.storage().persistent().set(
         &QuestKey::QuestState(state.player.clone(), state.quest_id),
         state,
     );
 }
 
-fn load_state(env: &Env, player: &Address, quest_id: u64) -> Result<QuestState, QuestError> {
+pub(crate) fn load_state(
+    env: &Env,
+    player: &Address,
+    quest_id: u64,
+) -> Result<QuestState, QuestError> {
     env.storage()
         .persistent()
         .get(&QuestKey::QuestState(player.clone(), quest_id))
         .ok_or(QuestError::QuestNotStarted)
 }
 
-fn load_node(env: &Env, quest_id: u64) -> Result<QuestNode, QuestError> {
+pub(crate) fn load_node(env: &Env, quest_id: u64) -> Result<QuestNode, QuestError> {
     env.storage()
         .persistent()
         .get(&QuestKey::Node(quest_id))
@@ -222,7 +227,11 @@ fn load_node(env: &Env, quest_id: u64) -> Result<QuestNode, QuestError> {
 }
 
 /// Activate `node` for `player`, writing state and progress records.
-fn activate(env: &Env, player: &Address, node: &QuestNode) -> Result<QuestState, QuestError> {
+pub(crate) fn activate(
+    env: &Env,
+    player: &Address,
+    node: &QuestNode,
+) -> Result<QuestState, QuestError> {
     let now = env.ledger().timestamp();
     let expires_at = if node.duration_secs == 0 {
         0
@@ -268,7 +277,7 @@ pub fn start_chain(env: &Env, player: Address, chain_id: u64) -> Result<QuestSta
     let chain: QuestChain = env
         .storage()
         .persistent()
-        .get(&QuestKey::Chain(chain_id))
+        .get(&QuestKey::QuestChain(chain_id))
         .ok_or(QuestError::ChainNotFound)?;
 
     if chain.root_quest_id == CHAIN_TERMINUS {
@@ -322,7 +331,7 @@ pub fn record_progress(
 }
 
 /// Progress without an auth check, for callers that already authorized `player`.
-fn record_progress_unchecked(
+pub(crate) fn record_progress_unchecked(
     env: &Env,
     player: &Address,
     quest_id: u64,
@@ -569,7 +578,9 @@ pub fn get_quest_node(env: &Env, quest_id: u64) -> Option<QuestNode> {
 
 /// Fetch a chain definition.
 pub fn get_chain(env: &Env, chain_id: u64) -> Option<QuestChain> {
-    env.storage().persistent().get(&QuestKey::Chain(chain_id))
+    env.storage()
+        .persistent()
+        .get(&QuestKey::QuestChain(chain_id))
 }
 
 /// Fetch a player's state for one quest.

@@ -337,6 +337,7 @@ impl crate::error_standard::StandardContractError for MarketplaceError {
                 (ErrorKind::ResourceLimit, false)
             }
             Self::ListingExpired
+            | Self::ListingNotExpired
             | Self::AuctionEnded
             | Self::AuctionNotEnded
             | Self::TradeOfferExpired => (ErrorKind::Validation, false),

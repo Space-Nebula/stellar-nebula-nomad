@@ -107,7 +107,6 @@ impl crate::error_standard::StandardContractError for ChallengeError {
     }
 }
 
-
 // ─── Internal Helpers ─────────────────────────────────────────────────────────
 
 fn day_index(timestamp: u64) -> u32 {
@@ -126,9 +125,7 @@ fn period_key(frequency: &ChallengeFrequency, timestamp: u64) -> ChallengeKey {
     match frequency {
         ChallengeFrequency::Daily => ChallengeKey::DailyChallenges(day_index(timestamp)),
         ChallengeFrequency::Weekly => ChallengeKey::WeeklyChallenges(week_index(timestamp)),
-        ChallengeFrequency::Seasonal => {
-            ChallengeKey::SeasonalChallenges(season_index(timestamp))
-        }
+        ChallengeFrequency::Seasonal => ChallengeKey::SeasonalChallenges(season_index(timestamp)),
     }
 }
 
@@ -277,7 +274,12 @@ pub fn update_progress(
 
     env.events().publish(
         (symbol_short!("chal"), symbol_short!("progress")),
-        (profile_id, challenge_id, progress.current_value, progress.completed),
+        (
+            profile_id,
+            challenge_id,
+            progress.current_value,
+            progress.completed,
+        ),
     );
 
     Ok(progress)
@@ -299,11 +301,7 @@ pub fn update_progress_for(
 }
 
 /// Claim a completed challenge's XP reward.
-pub fn claim_reward(
-    env: &Env,
-    profile_id: u64,
-    challenge_id: u64,
-) -> Result<u64, ChallengeError> {
+pub fn claim_reward(env: &Env, profile_id: u64, challenge_id: u64) -> Result<u64, ChallengeError> {
     let challenge = get_challenge(env, challenge_id).ok_or(ChallengeError::ChallengeNotFound)?;
 
     if !is_active(&challenge, env.ledger().timestamp()) {
@@ -382,10 +380,7 @@ pub fn get_active_challenges(env: &Env, profile_id: u64) -> Vec<ChallengeWithPro
 }
 
 /// Get the challenges created for one frequency's current period.
-pub fn get_current_period_challenges(
-    env: &Env,
-    frequency: ChallengeFrequency,
-) -> Vec<Challenge> {
+pub fn get_current_period_challenges(env: &Env, frequency: ChallengeFrequency) -> Vec<Challenge> {
     let key = period_key(&frequency, env.ledger().timestamp());
     let ids: Vec<u64> = env
         .storage()

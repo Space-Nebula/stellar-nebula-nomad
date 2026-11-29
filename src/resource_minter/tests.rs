@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use soroban_sdk::{testutils::Address as _, Address, Env};
+    use crate::nebula_explorer::{CellType, NebulaLayout};
+    use crate::resource_minter::*;
+    use soroban_sdk::{contract, symbol_short, testutils::Address as _, Address, Env, Symbol, Vec};
 
     fn make_env() -> Env {
         let env = Env::default();
@@ -135,7 +136,7 @@ mod tests {
     // arithmetic tests above — they must run inside a contract invocation.
     mod supply_primitives {
         use super::*;
-        use soroban_sdk::contractimpl;
+        use soroban_sdk::{contract, contractimpl};
 
         #[contract]
         struct Stub;
@@ -297,8 +298,8 @@ mod tests {
     mod harvest_and_dex {
         use super::*;
         use crate::nebula_explorer::{CellType, NebulaCell};
-        use soroban_sdk::contractimpl;
         use soroban_sdk::testutils::{Events as _, Ledger, LedgerInfo};
+        use soroban_sdk::{contract, contractimpl};
 
         #[contract]
         struct Stub;
@@ -830,8 +831,9 @@ mod tests {
 
 #[cfg(test)]
 mod packed_record_tests {
-    use super::*;
+    use crate::resource_minter::*;
     use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::{Address, Env};
 
     #[test]
     fn packed_resource_record_round_trips() {

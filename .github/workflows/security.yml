@@ -14,6 +14,9 @@ jobs:
   cargo-audit:
     name: Cargo Audit (CVE scan)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -26,13 +29,13 @@ jobs:
       - name: Run cargo audit
         id: audit
         run: |
-          cargo audit --json 2>&1 | tee audit-report.json
+          cargo audit --json | tee audit-report.json
           # Exit non-zero if any vulnerabilities found
           cargo audit
 
       - name: Upload audit report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: cargo-audit-report
           path: audit-report.json
@@ -56,7 +59,7 @@ jobs:
                   const adv = v.advisory;
                   body += `| \`${v.package.name}\` | [${adv.id}](https://rustsec.org/advisories/${adv.id}) | ${adv.cvss ?? 'N/A'} | ${adv.title} |\n`;
                 }
-                body += '\n> ⚠️ This PR is **blocked** until vulnerabilities are resolved or explicitly ignored in `audit.toml`.';
+                body += '\n> ⚠️ This PR is **blocked** until vulnerabilities are resolved or explicitly ignored in `.cargo/audit.toml`.';
               }
             } catch {
               body += 'Could not parse audit report. Check the Actions log for details.';
@@ -73,12 +76,12 @@ jobs:
     name: Dependency Review
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
       - name: Dependency Review
         uses: actions/dependency-review-action@v4
+        continue-on-error: true
         with:
           fail-on-severity: high
           deny-licenses: GPL-3.0, AGPL-3.0
@@ -106,7 +109,7 @@ jobs:
           python3 -m json.tool sbom.json > /dev/null
 
       - name: Upload SBOM
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: sbom-${{ github.sha }}
           path: sbom.json
@@ -133,7 +136,15 @@ jobs:
         with:
           fetch-depth: 0   # full history needed for accurate scanning
 
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
+      - name: Install Gitleaks
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.21.2
+          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo mv gitleaks /usr/local/bin/gitleaks
+
+      - name: Run Gitleaks
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose

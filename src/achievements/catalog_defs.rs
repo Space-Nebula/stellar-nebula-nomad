@@ -1,7 +1,21 @@
+use super::catalog_helpers::*;
 use super::types::*;
 use soroban_sdk::{Env, String};
-use super::catalog_helpers::*;
 
+/// Get achievement definition by ID
+pub fn get_achievement_def(env: &Env, id: u64) -> Result<AchievementDef, AchievementsError> {
+    if id == 0 || id > TOTAL_ACHIEVEMENTS {
+        return Err(AchievementsError::NotFound);
+    }
+
+    let (title, desc, category, tier, scans, essence, ships, custom) = match id {
+        // Exploration Category (1-80)
+        1 => (
+            "First Scan",
+            "Complete your first nebula scan",
+            AchievementCategory::Exploration,
+            AchievementTier::Bronze,
+            1,
             0,
             0,
             "",
@@ -519,14 +533,3 @@ use super::catalog_helpers::*;
         custom_requirements: String::from_str(env, custom),
     })
 }
-
-// ─── Helper Functions for Achievement Definitions ────────────────────────────
-
-fn get_nebula_achievement(
-    id: u64,
-) -> (
-    &'static str,
-    &'static str,
-    AchievementCategory,
-    AchievementTier,
-    u32,

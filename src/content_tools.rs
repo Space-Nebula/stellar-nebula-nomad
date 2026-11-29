@@ -94,7 +94,7 @@ pub enum ContentDataKey {
     /// Revenue split configuration (creator_bps, platform_bps).
     RevenueSplitConfig,
     /// Marketplace listing IDs owned by a seller.
-    SellerListings(Address),
+    ContentSellerListings(Address),
     /// Active marketplace listing for a content item.
     ContentMarketplaceListing(u64),
 }
@@ -684,7 +684,7 @@ pub fn list_on_marketplace(
         return Err(ContentToolsError::ContentAlreadyExists);
     }
 
-    let seller_key = ContentDataKey::SellerListings(seller.clone());
+    let seller_key = ContentDataKey::ContentSellerListings(seller.clone());
     let seller_listings: Vec<u64> = env
         .storage()
         .persistent()
@@ -761,7 +761,7 @@ pub fn unlist_from_marketplace(
             listing.content_id,
         ));
 
-    let seller_key = ContentDataKey::SellerListings(seller.clone());
+    let seller_key = ContentDataKey::ContentSellerListings(seller.clone());
     let ids: Vec<u64> = env
         .storage()
         .persistent()
@@ -802,9 +802,7 @@ pub fn get_active_marketplace_listings(env: &Env) -> Vec<MarketplaceListing> {
         if let Some(listing) = env
             .storage()
             .persistent()
-            .get::<ContentDataKey, MarketplaceListing>(
-                &ContentDataKey::MarketplaceListing(id),
-            )
+            .get::<ContentDataKey, MarketplaceListing>(&ContentDataKey::MarketplaceListing(id))
         {
             if listing.is_active {
                 listings.push_back(listing);
@@ -830,7 +828,7 @@ pub fn search_marketplace(env: &Env, max_price: i128) -> Vec<MarketplaceListing>
 pub fn get_seller_marketplace_listings(env: &Env, seller: &Address) -> Vec<u64> {
     env.storage()
         .persistent()
-        .get(&ContentDataKey::SellerListings(seller.clone()))
+        .get(&ContentDataKey::ContentSellerListings(seller.clone()))
         .unwrap_or_else(|| Vec::new(env))
 }
 

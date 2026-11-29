@@ -132,7 +132,6 @@ impl crate::error_standard::StandardContractError for TournamentError {
     }
 }
 
-
 impl From<crate::rate_limiter::RateLimitError> for TournamentError {
     fn from(_: crate::rate_limiter::RateLimitError) -> Self {
         TournamentError::RateLimitExceeded

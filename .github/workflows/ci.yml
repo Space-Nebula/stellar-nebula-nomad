@@ -241,7 +241,7 @@ jobs:
       - name: Check for missing docs on public items
         env:
           RUSTDOCFLAGS: "-D missing_docs"
-        run: cargo doc --all --no-deps --document-private-items=false --locked
+        run: cargo doc --all --no-deps --locked
 
       - name: Upload rustdoc artifact
         uses: actions/upload-pages-artifact@v3

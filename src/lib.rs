@@ -128,8 +128,8 @@ mod yield_forecast;
 
 mod gas_sponsor;
 
-pub mod cache_ttl_manager;
 pub mod cache_layers;
+pub mod cache_ttl_manager;
 mod metrics_exporter;
 mod migration_framework;
 mod state_snapshot;
@@ -307,9 +307,9 @@ pub use dynamic_pricing::{
     get_pricing_history, get_sma, get_volatility_bps, init_pricing_config, listing_price,
     observe_oracle_price, observe_price, observe_supply_demand, price_from_state,
     set_pricing_config, DynamicPrice, PricePoint, PriceState, PricingConfig, PricingError,
-    DEFAULT_BASE_VOLATILITY_BAND_BPS,
-    DEFAULT_MAX_DEVIATION_BPS, DEFAULT_MIN_COOLDOWN_SECS, DEFAULT_SMOOTHING_BPS,
-    DEFAULT_SUPPLY_DEMAND_ADJ_BPS, MAX_HISTORY_ENTRIES, MAX_SMOOTHING_BPS, MAX_VOLATILITY_BAND_BPS,
+    DEFAULT_BASE_VOLATILITY_BAND_BPS, DEFAULT_MAX_DEVIATION_BPS, DEFAULT_MIN_COOLDOWN_SECS,
+    DEFAULT_SMOOTHING_BPS, DEFAULT_SUPPLY_DEMAND_ADJ_BPS, MAX_HISTORY_ENTRIES, MAX_SMOOTHING_BPS,
+    MAX_VOLATILITY_BAND_BPS,
 };
 pub use emergency_controls::{
     emergency_withdraw, execute_unpause, get_admins, initialize_admins, is_paused, pause_contract,
@@ -340,8 +340,8 @@ pub use ship_upgrade::{
 pub use treasure_vault::{
     claim_treasure, claim_vault_loot, deposit_treasure, discover_vault, get_key_balance,
     get_pity_counter, get_vault, get_vault_discovery, select_loot_tier, LootRarity, LootReward,
-    LootTier, SpecialReward, TreasureVault, VaultDiscovery, VaultError,
-    DEFAULT_MIN_LOCK_DURATION, LOOT_TABLE, PITY_THRESHOLD,
+    LootTier, SpecialReward, TreasureVault, VaultDiscovery, VaultError, DEFAULT_MIN_LOCK_DURATION,
+    LOOT_TABLE, PITY_THRESHOLD,
 };
 
 pub use anomaly_classifier::{
@@ -386,43 +386,21 @@ pub use fractional_resources::{
     buy_listed_share, cancel_share_listing, fractionalize_resource, get_last_share_price,
     get_original_resource, get_owner_shares, get_share, get_share_listing, get_total_shares,
     initialize as initialize_fractional, is_share_owner, list_share_for_sale, merge_fractions,
-    transfer_share, ShareListing,
-    update_config as update_fractional_config, FractionalConfig, FractionalError, FractionalShare,
-    OriginalResource, MAX_FRACTIONS_PER_TX, MIN_SHARE_SIZE,
+    transfer_share, update_config as update_fractional_config, FractionalConfig, FractionalError,
+    FractionalShare, OriginalResource, ShareListing, MAX_FRACTIONS_PER_TX, MIN_SHARE_SIZE,
 };
 pub use yield_forecast::{
-    batch_generate_forecasts, clear_stale_forecasts, generate_yield_forecast, get_cached_forecast,
-    analyze_yield_risk, get_history_count, get_model_params, get_model_version,
+    analyze_yield_risk, batch_generate_forecasts, clear_stale_forecasts, generate_yield_forecast,
+    get_cached_forecast, get_history_count, get_model_params, get_model_version,
     get_player_history, initialize as initialize_forecast, update_forecast_model,
-    update_model_params, ForecastError, ModelParams, YieldDataPoint, YieldForecast,
-    YieldRiskLevel, YieldRiskReport, MAX_FORECAST_BURST, MAX_FORECAST_DAYS,
-    MAX_HISTORY_POINTS,
+    update_model_params, ForecastError, ModelParams, YieldDataPoint, YieldForecast, YieldRiskLevel,
+    YieldRiskReport, MAX_FORECAST_BURST, MAX_FORECAST_DAYS, MAX_HISTORY_POINTS,
 };
 
 pub use alliance_manager::{
     contribute_to_treasury, found_alliance, get_alliance, get_alliance_treasury,
     get_member_contribution, get_player_alliance, join_alliance, leave_alliance, Alliance,
     AllianceError, MembershipRecord, MAX_MEMBERS_PER_ALLIANCE,
-};
-pub use guild_economy::{
-    claim_quest_reward_share, create_treasury_proposal, execute_proposal, get_guild_tax_rate,
-    get_proposal, get_quest_reward_payout, pay_guild_tribute, record_quest_rewards,
-    set_guild_tax_rate, split_guild_tribute, vote_on_proposal, GuildEconomyError,
-    GuildEconomyKey, QuestRewardPayout, QuestRewardSplit, TreasuryProposal, TributeReceipt,
-    MAX_GUILD_TAX_BPS,
-};
-pub use guild_quests::{
-    apply_reward_bps, assign_guild_quest, calculate_reward_split, clear_guild_quest_assignment,
-    contribute_quest_progress, create_guild_quest, create_guild_quest_chain,
-    create_guild_quest_with_config, get_active_guild_quests, get_guild_quest,
-    get_guild_quest_assignment, get_guild_quest_board, get_guild_quest_chain,
-    get_guild_quest_contributors, get_guild_quest_meta, is_chain_unlocked, rotate_guild_quests,
-    rotation_expires_at, rotation_period, rotation_period_secs, tier_reward_bps, GuildQuest,
-    GuildQuestChain, GuildQuestConfig, GuildQuestError, GuildQuestKey, GuildQuestMeta,
-    GuildQuestStatus, GuildQuestSummary, QuestAssignment, QuestFrequency,
-    GUILD_QUEST_BPS_DENOMINATOR, GUILD_QUEST_CHAIN_TERMINUS, GUILD_QUEST_DAY_SECS,
-    GUILD_QUEST_DEFAULT_TREASURY_BPS, GUILD_QUEST_LEGACY_TREASURY_BPS,
-    GUILD_QUEST_MAX_CHAIN_LENGTH, GUILD_QUEST_SEASON_SECS, GUILD_QUEST_WEEK_SECS,
 };
 pub use audio_seed_generator::{
     generate_music_seed, get_all_layers, get_instrument_layer, get_nebula_seed, get_preset,
@@ -431,8 +409,8 @@ pub use audio_seed_generator::{
 };
 pub use constellation_mapper::{
     get_constellation, get_constellation_count, match_constellation, match_constellations_batch,
-    record_constellation, Constellation, ConstellationError, MatchResult as ConstellationMatchResult,
-    MAX_MATCH_BURST, MIN_STARS,
+    record_constellation, Constellation, ConstellationError,
+    MatchResult as ConstellationMatchResult, MAX_MATCH_BURST, MIN_STARS,
 };
 pub use entanglement_comms::{
     create_entanglement_pair, dissolve_pair, get_entanglement_pair, get_message_count,
@@ -448,6 +426,25 @@ pub use event_scheduler::{
     SeasonalEventStatus, MAX_ACTIVE_EVENTS, MAX_CHALLENGES_PER_EVENT, MAX_PENDING_SEASONAL_EVENTS,
     MAX_SEASONAL_EVENT_COOLDOWN, MAX_SEASONAL_EVENT_DURATION, MIN_SEASONAL_EVENT_DURATION,
     SEASONAL_REWARD_CLAIM_WINDOW, WEEKLY_FESTIVAL_INTERVAL,
+};
+pub use guild_economy::{
+    claim_quest_reward_share, create_treasury_proposal, execute_proposal, get_guild_tax_rate,
+    get_proposal, get_quest_reward_payout, pay_guild_tribute, record_quest_rewards,
+    set_guild_tax_rate, split_guild_tribute, vote_on_proposal, GuildEconomyError, GuildEconomyKey,
+    QuestRewardPayout, QuestRewardSplit, TreasuryProposal, TributeReceipt, MAX_GUILD_TAX_BPS,
+};
+pub use guild_quests::{
+    apply_reward_bps, assign_guild_quest, calculate_reward_split, clear_guild_quest_assignment,
+    contribute_quest_progress, create_guild_quest, create_guild_quest_chain,
+    create_guild_quest_with_config, get_active_guild_quests, get_guild_quest,
+    get_guild_quest_assignment, get_guild_quest_board, get_guild_quest_chain,
+    get_guild_quest_contributors, get_guild_quest_meta, is_chain_unlocked, rotate_guild_quests,
+    rotation_expires_at, rotation_period, rotation_period_secs, tier_reward_bps, GuildQuest,
+    GuildQuestChain, GuildQuestConfig, GuildQuestError, GuildQuestKey, GuildQuestMeta,
+    GuildQuestStatus, GuildQuestSummary, QuestAssignment, QuestFrequency,
+    GUILD_QUEST_BPS_DENOMINATOR, GUILD_QUEST_CHAIN_TERMINUS, GUILD_QUEST_DAY_SECS,
+    GUILD_QUEST_DEFAULT_TREASURY_BPS, GUILD_QUEST_LEGACY_TREASURY_BPS,
+    GUILD_QUEST_MAX_CHAIN_LENGTH, GUILD_QUEST_SEASON_SECS, GUILD_QUEST_WEEK_SECS,
 };
 pub use market_oracle::{
     add_oracle_source, aggregate_resource_price, batch_update_prices, compute_consensus,
@@ -573,12 +570,12 @@ pub use player_housing::{
     get_achievement_displays, get_featured_houses, get_furniture, get_guild_banner, get_house,
     get_house_storage, get_placements, get_rating, get_storage_capacity, get_visitors,
     initialize_house, install_achievement_display, place_furniture, purchase_furniture, rate_house,
-    remove_achievement_display, remove_furniture, set_guild_banner, set_house_access, upgrade_house,
-    visit_house, AchievementDisplay, FurnitureCategory, FurnitureItem, FurnitureRarity, GuildBanner,
-    HouseAccess, HouseInstance, HouseRating, HouseSize, HouseStorage, HousingError, PlacedFurniture,
-    StorageSummary, VisitorRecord, BASE_STORAGE_CAPACITY, MAX_ACHIEVEMENT_DISPLAYS,
-    MAX_FEATURED_HOUSES, MAX_FURNITURE_PER_HOUSE, MAX_STORAGE_LEVEL, MAX_VISITOR_RECORDS,
-    STORAGE_CAPACITY_PER_LEVEL,
+    remove_achievement_display, remove_furniture, set_guild_banner, set_house_access,
+    upgrade_house, visit_house, AchievementDisplay, FurnitureCategory, FurnitureItem,
+    FurnitureRarity, GuildBanner, HouseAccess, HouseInstance, HouseRating, HouseSize, HouseStorage,
+    HousingError, PlacedFurniture, StorageSummary, VisitorRecord, BASE_STORAGE_CAPACITY,
+    MAX_ACHIEVEMENT_DISPLAYS, MAX_FEATURED_HOUSES, MAX_FURNITURE_PER_HOUSE, MAX_STORAGE_LEVEL,
+    MAX_VISITOR_RECORDS, STORAGE_CAPACITY_PER_LEVEL,
 };
 pub use quest_system::{
     add_quest_node, choose_branch, claim_quest_reward, define_chain, get_active_quest_states,
@@ -597,16 +594,10 @@ pub use ship_repair::{
 #[contract]
 pub struct NebulaNomadContract;
 
+include!(concat!(env!("OUT_DIR"), "/contract_methods.rs"));
+
 #[contractimpl]
 impl NebulaNomadContract {
-    /// Generate a 16x16 procedural nebula map using ledger-seeded PRNG.
-    include!("contract/exploration.rs");
-    include!("contract/gameplay.rs");
-    include!("contract/economy.rs");
-    include!("contract/social_governance.rs");
-    include!("contract/events_progression.rs");
-    include!("contract/marketplace_analytics.rs");
-
     /// List the marketplace listing IDs a seller has created.
     pub fn get_seller_content_listings(env: Env, seller: Address) -> Vec<u64> {
         content_tools::get_seller_marketplace_listings(&env, &seller)
@@ -745,7 +736,11 @@ impl NebulaNomadContract {
     }
 
     /// Visit another player's house (subject to its access mode).
-    pub fn housing_visit(env: Env, visitor: Address, house_owner: Address) -> Result<(), HousingError> {
+    pub fn housing_visit(
+        env: Env,
+        visitor: Address,
+        house_owner: Address,
+    ) -> Result<(), HousingError> {
         player_housing::visit_house(&env, visitor, house_owner)
     }
 
