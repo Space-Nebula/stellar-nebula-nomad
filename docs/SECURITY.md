@@ -129,11 +129,12 @@ See [docs/ROLLBACK_PROCEDURES.md](ROLLBACK_PROCEDURES.md) for the incident respo
 
 ## Dependency Vulnerability Management
 
-`cargo audit` runs daily at 02:00 UTC (`.github/workflows/security.yml`). Advisory configuration is in `audit.toml`:
+`cargo audit` runs daily at 02:00 UTC (`.github/workflows/security.yml`). Advisory configuration is in `.cargo/audit.toml`:
 
 - Severity threshold: `low` (all advisories reported).
 - Informational warnings: `unmaintained`, `notice`.
-- Explicit ignores require a comment in `audit.toml` with the reason.
+- `RUSTSEC-2026-0387` is ignored: `crypto-bigint 0.5.5` is a transitive dependency of `soroban-sdk 28.0.0` through `elliptic-curve`/`k256`/`p256`, and the patched `0.7.x` line is not semver-compatible with the SDK's pinned `0.5.x` requirement. Upgrading requires an upstream Soroban SDK release.
+- `RUSTSEC-2026-0620` is ignored: `curve25519-dalek 4.1.3` is pinned by `soroban-env-host 28.0.2` via `ed25519-dalek`, and the patched `5.x` line requires an upstream Soroban SDK upgrade.
 
 To run locally:
 

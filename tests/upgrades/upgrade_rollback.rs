@@ -3,7 +3,7 @@
 //! procedures preserve critical state without corruption.
 
 use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{symbol_short, Address, Bytes, BytesN, Env, String};
+use soroban_sdk::{symbol_short, Address, Bytes, Env, String};
 use stellar_nebula_nomad::{NebulaNomadContract, NebulaNomadContractClient};
 
 #[test]
@@ -25,7 +25,7 @@ fn test_rollback_preserves_player_data() {
     let profile_id = client.initialize_profile(&player);
     client.update_progress(&player, &profile_id, &1, &100);
 
-    let _ = client.get_player_progress(&player, &profile_id);
+    let _ = client.get_player_tier(&player);
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn test_rollback_preserves_ship_ownership() {
     let owner = Address::generate(&env);
 
     let ship = client.mint_ship(&owner, &symbol_short!("fighter"), &Bytes::new(&env));
-    let info = client.get_ship_info(&ship.id);
+    let info = client.get_ship(&ship.id);
     assert_eq!(info.owner, owner);
 }
 
@@ -66,9 +66,9 @@ fn test_rollback_idempotency() {
     let player = Address::generate(&env);
 
     let profile_id = client.initialize_profile(&player);
-    let prog1 = client.get_player_progress(&player, &profile_id);
+    let prog1 = client.get_player_tier(&player);
 
-    let prog2 = client.get_player_progress(&player, &profile_id);
+    let prog2 = client.get_player_tier(&player);
     assert_eq!(prog1, prog2);
 }
 
@@ -92,7 +92,7 @@ fn test_rollback_alliance_state_consistency() {
     let alliance = client.found_alliance(&founder, &alliance_name);
     let member = Address::generate(&env);
 
-    let _ = client.join_alliance(&member, &alliance.id);
+    let _ = client.join_alliance(&alliance, &member);
 }
 
 #[test]
@@ -135,7 +135,6 @@ fn test_rollback_no_data_corruption() {
     for i in 0..5 {
         let player = Address::generate(&env);
         let profile_id = client.initialize_profile(&player);
-        let progress = client.get_player_progress(&player, &profile_id);
-        assert_eq!(progress >= 0, true);
+        let _ = client.get_player_tier(&player);
     }
 }

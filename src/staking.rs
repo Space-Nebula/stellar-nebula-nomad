@@ -58,7 +58,6 @@ impl crate::error_standard::StandardContractError for StakingError {
     }
 }
 
-
 // ─── Data Types ───────────────────────────────────────────────────────────
 
 #[contracttype]

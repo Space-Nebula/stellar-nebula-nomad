@@ -71,12 +71,12 @@ pub struct QuestRewardPayout {
 #[derive(Clone)]
 #[contracttype]
 pub enum GuildEconomyKey {
-    Proposal(u64, u64),        // (alliance_id, proposal_id) -> TreasuryProposal
-    ProposalCount(u64),        // alliance_id -> u64
+    Proposal(u64, u64),             // (alliance_id, proposal_id) -> TreasuryProposal
+    ProposalCount(u64),             // alliance_id -> u64
     MemberVoted(u64, u64, Address), // (alliance_id, proposal_id, player) -> bool
-    QuestPayout(u64, u64), // (alliance_id, quest_id) -> QuestRewardPayout
-    QuestClaim(u64, u64, Address), // (alliance_id, quest_id, player) -> bool
-    GuildTaxRate(u64),             // alliance_id -> tax rate in bps
+    QuestPayout(u64, u64),          // (alliance_id, quest_id) -> QuestRewardPayout
+    QuestClaim(u64, u64, Address),  // (alliance_id, quest_id, player) -> bool
+    GuildTaxRate(u64),              // alliance_id -> tax rate in bps
 }
 
 #[contracterror]
@@ -128,7 +128,6 @@ impl crate::error_standard::StandardContractError for GuildEconomyError {
     }
 }
 
-
 // ─── Functions ────────────────────────────────────────────────────────────────
 
 /// Create a proposal to spend/withdraw essence from the alliance treasury.
@@ -142,7 +141,8 @@ pub fn create_treasury_proposal(
     proposer.require_auth();
 
     // Verify proposer is in this alliance
-    let alliance = get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
+    let alliance =
+        get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
     let mut is_member = false;
     for member in alliance.members.iter() {
         if member == proposer {
@@ -205,7 +205,8 @@ pub fn vote_on_proposal(
     voter.require_auth();
 
     // Verify voter is in alliance
-    let alliance = get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
+    let alliance =
+        get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
     let mut is_member = false;
     for member in alliance.members.iter() {
         if member == voter {
@@ -276,7 +277,8 @@ pub fn execute_proposal(
     }
 
     // Check voting threshold
-    let alliance = get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
+    let alliance =
+        get_alliance(env, alliance_id).map_err(|_| GuildEconomyError::NotAllianceMember)?;
     let total_members = alliance.members.len();
 
     // Threshold calculation: votes_for / total_members >= threshold %
@@ -312,7 +314,12 @@ pub fn execute_proposal(
     // Emit treasury payout / transfer event
     env.events().publish(
         (symbol_short!("guild_ec"), symbol_short!("prop_exec")),
-        (alliance_id, proposal_id, proposal.target_recipient, proposal.amount),
+        (
+            alliance_id,
+            proposal_id,
+            proposal.target_recipient,
+            proposal.amount,
+        ),
     );
 
     Ok(())
@@ -396,11 +403,7 @@ pub fn pay_guild_tribute(
 }
 
 /// Get details of a treasury spending proposal.
-pub fn get_proposal(
-    env: &Env,
-    alliance_id: u64,
-    proposal_id: u64,
-) -> Option<TreasuryProposal> {
+pub fn get_proposal(env: &Env, alliance_id: u64, proposal_id: u64) -> Option<TreasuryProposal> {
     let prop_key = GuildEconomyKey::Proposal(alliance_id, proposal_id);
     env.storage().persistent().get(&prop_key)
 }
@@ -497,9 +500,7 @@ pub fn claim_quest_reward_share(
         .ok_or(GuildEconomyError::QuestPayoutNotFound)?;
 
     let claim_key = GuildEconomyKey::QuestClaim(alliance_id, quest_id, player.clone());
-    if env.storage().persistent().has(&claim_key)
-        || payout.claimed_count >= payout.member_count
-    {
+    if env.storage().persistent().has(&claim_key) || payout.claimed_count >= payout.member_count {
         return Err(GuildEconomyError::QuestRewardAlreadyClaimed);
     }
     if !is_alliance_member(env, alliance_id, &player) {

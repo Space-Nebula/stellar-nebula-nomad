@@ -19,7 +19,7 @@ pub enum DataKey {
     /// Admin address.
     YieldForecastAdmin,
     /// Historical yield data for a player.
-    PlayerHistory(Address),
+    YieldPlayerHistory(Address),
     /// Cached forecast for a player.
     ForecastCache(Address),
     /// Global forecast model version.
@@ -211,7 +211,7 @@ pub fn generate_yield_forecast(
     let history: Vec<YieldDataPoint> = env
         .storage()
         .persistent()
-        .get(&DataKey::PlayerHistory(player.clone()))
+        .get(&DataKey::YieldPlayerHistory(player.clone()))
         .unwrap_or_else(|| Vec::new(env));
 
     // Need at least moving_average_window data points
@@ -234,18 +234,13 @@ pub fn generate_yield_forecast(
     // Forecast math is derived (non-state) data: clamp rather than trap so a
     // pathological input cannot abort a read-only forecast call. Balances and
     // rewards never use saturating math — those paths use checked_* helpers.
-    let trend_adjustment = crate::safe_math::saturating_mul_div_i128(
-        trend,
-        i128::from(params.trend_weight),
-        100,
-    );
-    let volatility_dampening = 100_i128.saturating_sub(
-        crate::safe_math::saturating_mul_div_i128(
-            volatility,
-            i128::from(params.volatility_adjustment),
-            10_000,
-        ),
-    );
+    let trend_adjustment =
+        crate::safe_math::saturating_mul_div_i128(trend, i128::from(params.trend_weight), 100);
+    let volatility_dampening = 100_i128.saturating_sub(crate::safe_math::saturating_mul_div_i128(
+        volatility,
+        i128::from(params.volatility_adjustment),
+        10_000,
+    ));
 
     // Calculate predicted yield per day
     let base_daily = crate::safe_math::saturating_add_i128(avg_yield, trend_adjustment);
@@ -304,7 +299,7 @@ pub fn update_forecast_model(
     let mut history: Vec<YieldDataPoint> = env
         .storage()
         .persistent()
-        .get(&DataKey::PlayerHistory(player.clone()))
+        .get(&DataKey::YieldPlayerHistory(player.clone()))
         .unwrap_or_else(|| Vec::new(env));
 
     // Add new data point
@@ -318,7 +313,7 @@ pub fn update_forecast_model(
     // Save updated history
     env.storage()
         .persistent()
-        .set(&DataKey::PlayerHistory(player.clone()), &history);
+        .set(&DataKey::YieldPlayerHistory(player.clone()), &history);
 
     // Get and return current model params
     let params: ModelParams = env
@@ -364,7 +359,7 @@ pub fn get_cached_forecast(env: &Env, player: &Address) -> Option<YieldForecast>
 pub fn get_player_history(env: &Env, player: &Address) -> Vec<YieldDataPoint> {
     env.storage()
         .persistent()
-        .get(&DataKey::PlayerHistory(player.clone()))
+        .get(&DataKey::YieldPlayerHistory(player.clone()))
         .unwrap_or_else(|| Vec::new(env))
 }
 
@@ -373,7 +368,7 @@ pub fn get_history_count(env: &Env, player: &Address) -> u32 {
     let history: Vec<YieldDataPoint> = env
         .storage()
         .persistent()
-        .get(&DataKey::PlayerHistory(player.clone()))
+        .get(&DataKey::YieldPlayerHistory(player.clone()))
         .unwrap_or_else(|| Vec::new(env));
     history.len()
 }

@@ -1,11 +1,10 @@
-use super::types::*;
 use super::catalog_defs::*;
-use crate::achievement_engine::AchievementError;
+use super::types::*;
+use crate::achievement_engine::{unlock_achievement, AchievementError, AchievementKey};
 use crate::player_profile::get_profile_by_owner;
-use crate::reputation::get_reputation_score;
-use crate::ship_registry::get_ships_by_owner;
-use soroban_sdk::{symbol_short, Address, Env, Symbol, Vec};
-
+use crate::reputation::ReputationSource;
+use crate::ship_nft::get_ships_by_owner;
+use soroban_sdk::{symbol_short, Address, Env, String, Vec};
 
 pub fn query_progress(
     env: &Env,

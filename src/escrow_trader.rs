@@ -694,38 +694,39 @@ mod tests {
         let trader_b = Address::generate(&env);
         let arbiter = Address::generate(&env);
 
-        env.as_contract(&contract_id, || {
-            // Self-trade and invalid expiry rejected
-            let mut assets = Vec::new(&env);
-            assets.push_back(TradeAsset {
-                asset_type: Symbol::new(&env, "ore"),
-                asset_id: 1,
-                quantity: 10,
-            });
-            assert_eq!(
-                initiate_escrow(
-                    &env,
-                    trader_a.clone(),
-                    trader_a.clone(),
-                    assets.clone(),
-                    assets.clone()
-                ),
-                Err(EscrowError::SelfTrade)
-            );
-            assert_eq!(
-                initiate_escrow_with_ttl(
-                    &env,
-                    trader_a.clone(),
-                    trader_b.clone(),
-                    assets.clone(),
-                    assets.clone(),
-                    10
-                ),
-                Err(EscrowError::InvalidExpiry)
-            );
+        let mut assets = Vec::new(&env);
+        assets.push_back(TradeAsset {
+            asset_type: Symbol::new(&env, "ore"),
+            asset_id: 1,
+            quantity: 10,
+        });
+        assert_eq!(
+            env.as_contract(&contract_id, || initiate_escrow(
+                &env,
+                trader_a.clone(),
+                trader_a.clone(),
+                assets.clone(),
+                assets.clone()
+            )),
+            Err(EscrowError::SelfTrade)
+        );
+        assert_eq!(
+            env.as_contract(&contract_id, || initiate_escrow_with_ttl(
+                &env,
+                trader_a.clone(),
+                trader_b.clone(),
+                assets.clone(),
+                assets.clone(),
+                10
+            )),
+            Err(EscrowError::InvalidExpiry)
+        );
 
-            // Multi-asset escrow with dispute blocks completion until resolved
-            let escrow_id = open_and_confirm_escrow(&env, &trader_a, &trader_b);
+        let escrow_id = env.as_contract(&contract_id, || {
+            open_and_confirm_escrow(&env, &trader_a, &trader_b)
+        });
+
+        let dispute = env.as_contract(&contract_id, || {
             let dispute =
                 raise_dispute(&env, escrow_id, trader_b.clone(), symbol_short!("mismatch"))
                     .expect("dispute should open");
@@ -734,12 +735,16 @@ mod tests {
                 complete_escrow(&env, escrow_id),
                 Err(EscrowError::DisputeActive)
             );
+            dispute
+        });
 
-            let resolved = resolve_dispute(&env, escrow_id, arbiter.clone(), true)
-                .expect("arbiter should resolve");
-            assert!(resolved.resolved && resolved.released_to_complete);
+        let resolved = env.as_contract(&contract_id, || {
+            resolve_dispute(&env, escrow_id, arbiter.clone(), true).expect("arbiter should resolve")
+        });
+        assert!(resolved.resolved && resolved.released_to_complete);
+
+        env.as_contract(&contract_id, || {
             assert!(get_escrow(&env, escrow_id).unwrap().completed);
-
             let history_a = get_trade_history(&env, trader_a.clone());
             assert_eq!(history_a.len(), 1);
             assert_eq!(history_a.get(0).unwrap().escrow_id, escrow_id);

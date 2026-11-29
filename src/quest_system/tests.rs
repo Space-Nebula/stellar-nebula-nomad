@@ -1,8 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::player_profile;
+    use crate::quest_system::*;
+    use crate::resource_minter::{self, ResourceType};
     use soroban_sdk::testutils::{Address as _, Ledger};
-    use soroban_sdk::{contract, contractimpl};
+    use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env, String, Symbol, Vec};
 
     #[contract]
     struct Stub;

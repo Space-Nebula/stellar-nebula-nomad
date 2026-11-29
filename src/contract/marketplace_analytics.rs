@@ -711,6 +711,7 @@
         max_price: i128,
     ) -> Vec<MarketplaceListing> {
         content_tools::search_marketplace(&env, max_price)
+    }
 
     // ─── Revenue Attribution and Analytics (Issue #656) ───────────────────────
 
@@ -785,4 +786,3 @@
     ) -> revenue_attribution::RevenueAnalyticsDashboard {
         revenue_attribution::get_revenue_dashboard(&env)
     }
-}

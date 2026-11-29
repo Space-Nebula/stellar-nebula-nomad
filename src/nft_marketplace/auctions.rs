@@ -1,7 +1,7 @@
-use super::types::*;
 use super::listings::*;
-use soroban_sdk::{Address, Env, Vec};
-
+use super::trades_bundles::{bump_category_volume, bump_collected_fees, bump_counter, bump_volume};
+use super::types::*;
+use soroban_sdk::{symbol_short, Address, Env, Vec};
 
 /// Create an auction.
 pub fn create_auction(
@@ -197,7 +197,7 @@ pub fn set_auto_bid(
 }
 
 /// Process auto-bids after a manual bid.
-fn process_auto_bids(
+pub(crate) fn process_auto_bids(
     env: &Env,
     auction_id: u64,
     current_high_bid: i128,
@@ -287,7 +287,7 @@ pub fn finalize_auction(
     Ok(())
 }
 
-fn remove_auction(env: &Env, seller: &Address, auction_id: u64) {
+pub(crate) fn remove_auction(env: &Env, seller: &Address, auction_id: u64) {
     let auctions: Vec<u64> = env
         .storage()
         .persistent()

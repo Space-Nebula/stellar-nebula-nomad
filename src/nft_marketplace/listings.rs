@@ -1,8 +1,10 @@
+use super::trades_bundles::{bump_category_volume, bump_collected_fees, bump_counter, bump_volume};
 use super::types::*;
+use crate::fraud_detection;
+use crate::reputation;
 use soroban_sdk::{symbol_short, Address, Env, String, Symbol, Vec};
 
-
-fn next_listing_id(env: &Env) -> u64 {
+pub(crate) fn next_listing_id(env: &Env) -> u64 {
     let n: u64 = env
         .storage()
         .instance()
@@ -14,7 +16,7 @@ fn next_listing_id(env: &Env) -> u64 {
     n + 1
 }
 
-fn next_auction_id(env: &Env) -> u64 {
+pub(crate) fn next_auction_id(env: &Env) -> u64 {
     let n: u64 = env
         .storage()
         .instance()
@@ -26,7 +28,7 @@ fn next_auction_id(env: &Env) -> u64 {
     n + 1
 }
 
-fn next_bundle_id(env: &Env) -> u64 {
+pub(crate) fn next_bundle_id(env: &Env) -> u64 {
     let n: u64 = env
         .storage()
         .instance()
@@ -38,7 +40,7 @@ fn next_bundle_id(env: &Env) -> u64 {
     n + 1
 }
 
-fn next_trade_offer_id(env: &Env) -> u64 {
+pub(crate) fn next_trade_offer_id(env: &Env) -> u64 {
     let n: u64 = env
         .storage()
         .instance()
@@ -51,7 +53,7 @@ fn next_trade_offer_id(env: &Env) -> u64 {
 }
 
 /// Calculate marketplace fees with reputation discount.
-fn calculate_fees(
+pub(crate) fn calculate_fees(
     env: &Env,
     seller: &Address,
     price: i128,
@@ -91,7 +93,11 @@ fn calculate_fees(
 }
 
 /// Check for wash trading patterns.
-fn check_wash_trading(env: &Env, asset_id: u64, buyer: &Address) -> Result<(), MarketplaceError> {
+pub(crate) fn check_wash_trading(
+    env: &Env,
+    asset_id: u64,
+    buyer: &Address,
+) -> Result<(), MarketplaceError> {
     let key = MarketplaceKey::RecentSales(asset_id);
     let sales: Vec<SaleRecord> = env
         .storage()
@@ -120,7 +126,13 @@ fn check_wash_trading(env: &Env, asset_id: u64, buyer: &Address) -> Result<(), M
 }
 
 /// Record a sale for fraud detection.
-fn record_sale(env: &Env, asset_id: u64, seller: &Address, buyer: &Address, price: i128) {
+pub(crate) fn record_sale(
+    env: &Env,
+    asset_id: u64,
+    seller: &Address,
+    buyer: &Address,
+    price: i128,
+) {
     let key = MarketplaceKey::RecentSales(asset_id);
     let mut sales: Vec<SaleRecord> = env
         .storage()
@@ -161,7 +173,7 @@ pub const MAX_FUZZY_NAME_LEN: u32 = 128;
 
 /// Lowercase a single ASCII byte. Non-ASCII bytes pass through unchanged,
 /// which is fine for the case-insensitivity this index needs.
-fn ascii_lower(b: u8) -> u8 {
+pub(crate) fn ascii_lower(b: u8) -> u8 {
     if b.is_ascii_uppercase() {
         b + 32
     } else {
@@ -174,7 +186,7 @@ fn ascii_lower(b: u8) -> u8 {
 /// Implemented over raw bytes because `soroban_sdk::String` is a host-backed
 /// `ScVal` and deliberately exposes no `to_lowercase`/`to_string` (there is
 /// no `core::fmt` in a `no_std` contract build).
-fn fuzzy_match(haystack: &String, needle: &String) -> bool {
+pub(crate) fn fuzzy_match(haystack: &String, needle: &String) -> bool {
     let (h_len, n_len) = (haystack.len(), needle.len());
 
     // An empty needle matches everything.
@@ -464,7 +476,9 @@ pub fn expire_listing(env: &Env, listing_id: u64) -> Result<(), MarketplaceError
         .get(&MarketplaceKey::NftMarketListing(listing_id))
         .ok_or(MarketplaceError::NotFound)?;
 
-    let expires_at = listing.expires_at.ok_or(MarketplaceError::ListingNotExpired)?;
+    let expires_at = listing
+        .expires_at
+        .ok_or(MarketplaceError::ListingNotExpired)?;
     if env.ledger().timestamp() <= expires_at {
         return Err(MarketplaceError::ListingNotExpired);
     }
@@ -546,7 +560,7 @@ pub fn create_badge_listing(
     create_listing(env, seller, asset, price, expires_at)
 }
 
-fn remove_listing(env: &Env, seller: &Address, listing_id: u64) {
+pub(crate) fn remove_listing(env: &Env, seller: &Address, listing_id: u64) {
     env.storage()
         .persistent()
         .remove(&MarketplaceKey::NftMarketListing(listing_id));

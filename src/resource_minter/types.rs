@@ -228,7 +228,7 @@ impl ResourceMinterContract {
 
 /// Unguarded body of [`ResourceMinterContract::mint_resource`]; callers must
 /// already hold the reentrancy lock.
-fn mint_resource_unguarded(
+pub(crate) fn mint_resource_unguarded(
     env: &Env,
     caller: Address,
     ship_id: u64,

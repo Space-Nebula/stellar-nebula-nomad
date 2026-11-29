@@ -1161,7 +1161,8 @@ fn every_state_changing_entry_point_authenticates_its_actor() {
         "holder",
         "leader",
     ];
-    const READ_ONLY: [&str; 15] = [
+    const READ_ONLY: [&str; 16] = [
+        "housing_get_",
         "get_",
         "is_",
         "has_",
@@ -1219,10 +1220,15 @@ fn every_state_changing_entry_point_authenticates_its_actor() {
             if p.is_dir() {
                 collect(&p, out);
             } else if p.extension().is_some_and(|x| x == "rs") {
-                out.push((
-                    p.file_stem().unwrap().to_string_lossy().into_owned(),
-                    fs::read_to_string(&p).unwrap(),
-                ));
+                let stem = p.file_stem().unwrap().to_string_lossy().into_owned();
+                let src = fs::read_to_string(&p).unwrap();
+                out.push((stem.clone(), src.clone()));
+                if let Some(parent) = p.parent().and_then(Path::file_name) {
+                    let parent = parent.to_string_lossy().into_owned();
+                    if parent != stem {
+                        out.push((parent, src));
+                    }
+                }
             }
         }
     }
@@ -1261,11 +1267,62 @@ fn every_state_changing_entry_point_authenticates_its_actor() {
         }
         None
     }
-    let authenticates = |body: &str| AUTH.iter().any(|m| body.contains(m));
+    fn resolves_auth(
+        body: &str,
+        src: &str,
+        files: &[(std::string::String, std::string::String)],
+        depth: usize,
+    ) -> bool {
+        if AUTH.iter().any(|m| body.contains(m)) {
+            return true;
+        }
+        if depth == 0 {
+            return false;
+        }
+        let tokens: std::vec::Vec<&str> = body
+            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+            .collect();
+        for tok in tokens {
+            if let Some((m, f)) = tok.rsplit_once("::") {
+                let m = m.rsplit("::").next().unwrap_or(m);
+                for (stem, callee_src) in files.iter().filter(|(name, _)| name == m) {
+                    for cand in [f.to_string(), format!("{f}_unguarded")] {
+                        if let Some(next) = body_of(callee_src, &cand) {
+                            if resolves_auth(next, callee_src, files, depth - 1) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            } else if tok.len() > 2 {
+                for cand in [tok.to_string(), format!("{tok}_unguarded")] {
+                    if let Some(next) = body_of(src, &cand) {
+                        if resolves_auth(next, src, files, depth - 1) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
 
     let lib = &files.iter().find(|(n, _)| n == "lib").unwrap().1;
     let impl_start = lib.find("#[contractimpl]").unwrap();
-    let lib = &lib[impl_start..];
+    let mut audit_src = lib[impl_start..].to_string();
+    for chunk in [
+        "exploration",
+        "gameplay",
+        "economy",
+        "social_governance",
+        "events_progression",
+        "marketplace_analytics",
+    ] {
+        if let Some((_, src)) = files.iter().find(|(name, _)| name == chunk) {
+            audit_src.push_str(src);
+        }
+    }
+    let lib = audit_src.as_str();
 
     let mut offenders: std::vec::Vec<std::string::String> = std::vec::Vec::new();
     let mut audited = 0;
@@ -1292,33 +1349,10 @@ fn every_state_changing_entry_point_authenticates_its_actor() {
         let Some(body) = body_of(lib, &name) else {
             continue;
         };
-        if authenticates(body) {
+        if resolves_auth(body, &audit_src, &files, 3) {
             continue;
         }
-        // Resolve `module::function(` callees one level deep.
-        let mut ok = false;
-        let bytes: std::vec::Vec<&str> = body
-            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
-            .collect();
-        for tok in bytes {
-            let Some((m, f)) = tok.rsplit_once("::") else {
-                continue;
-            };
-            let m = m.rsplit("::").next().unwrap_or(m);
-            for (stem, src) in &files {
-                if stem != m {
-                    continue;
-                }
-                for cand in [f.to_string(), format!("{f}_unguarded")] {
-                    if body_of(src, &cand).is_some_and(authenticates) {
-                        ok = true;
-                    }
-                }
-            }
-        }
-        if !ok {
-            offenders.push(name);
-        }
+        offenders.push(name);
     }
     assert!(
         audited > 100,

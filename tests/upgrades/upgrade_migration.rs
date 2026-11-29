@@ -3,7 +3,7 @@
 //! when contract code is upgraded.
 
 use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{symbol_short, Address, Bytes, BytesN, Env, String};
+use soroban_sdk::{symbol_short, Address, Bytes, Env, String};
 use stellar_nebula_nomad::{NebulaNomadContract, NebulaNomadContractClient};
 
 #[test]
@@ -25,9 +25,9 @@ fn test_player_profile_migration() {
     let profile_id = client.initialize_profile(&player);
     client.update_progress(&player, &profile_id, &1, &500);
 
-    client.initialize_profile(&player);
+    assert!(client.try_initialize_profile(&player).is_err());
 
-    let _ = client.get_player_progress(&player, &profile_id);
+    let _ = client.get_player_tier(&player);
 }
 
 #[test]
@@ -49,8 +49,8 @@ fn test_ship_nft_state_migration() {
     let ship1 = client.mint_ship(&player, &symbol_short!("fighter"), &Bytes::new(&env));
     let ship2 = client.mint_ship(&player, &symbol_short!("explorer"), &Bytes::new(&env));
 
-    let _ = client.get_ship_info(&ship1.id);
-    let _ = client.get_ship_info(&ship2.id);
+    let _ = client.get_ship(&ship1.id);
+    let _ = client.get_ship(&ship2.id);
 }
 
 #[test]
@@ -71,8 +71,7 @@ fn test_resource_balance_migration() {
 
     let _profile_id = client.initialize_profile(&player);
 
-    let balance = client.get_resource_balance(&player, &symbol_short!("ore"));
-    assert!(balance >= 0);
+    let _ = client.get_resource_balance(&player, &symbol_short!("ore"));
 }
 
 #[test]
@@ -95,7 +94,7 @@ fn test_alliance_membership_migration() {
     let alliance_name = String::from_str(&env, "Migration Test Alliance");
     let alliance = client.found_alliance(&founder, &alliance_name);
 
-    let _ = client.join_alliance(&member, &alliance.id);
+    let _ = client.join_alliance(&alliance, &member);
 }
 
 #[test]
