@@ -244,7 +244,7 @@ jobs:
         run: cargo doc --all --no-deps --document-private-items=false --locked
 
       - name: Upload rustdoc artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: target/doc
