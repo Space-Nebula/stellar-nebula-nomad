@@ -20,12 +20,12 @@ Ensure you have the following installed on your host system:
    rustup target add wasm32v1-none
    ```
 
-3. **Soroban CLI**:
+3. **Stellar CLI**:
    ```bash
-   cargo install --locked soroban-cli
+   cargo install --locked stellar-cli
    ```
 
-4. **Docker & Docker Compose** (for running local Soroban standalone node):
+4. **Python 3.10+** (for storage-key collision & WASM size checks) and **Docker & Docker Compose** (for running a local Stellar Quickstart node):
    - Install [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ---
@@ -36,23 +36,30 @@ The repository is organized as follows:
 
 ```
 stellar-nebula-nomad/
-├── src/                    # Core contract modules
-│   ├── nebula_gen.rs      # Nebula layout generation
-│   ├── resource_minter.rs # Resource minting and management
-│   ├── ship_registry.rs   # Ship registration
-│   ├── nomad_bonding.rs   # Bonding curves and staking
-│   ├── access_control.rs  # Role-based access control
-│   ├── input_validation.rs # Input validation framework
-│   └── lib.rs             # Module exports
-├── docs/                   # Documentation
-│   ├── API_REFERENCE.md   # Public API reference
-│   ├── DEVELOPER_GUIDE.md # This file
-│   └── ...
-├── .github/
-│   ├── workflows/         # CI/CD workflows
-│   └── CONTRIBUTING.md    # Contribution guidelines
-├── Cargo.toml             # Package manifest
-└── tests/                 # Integration tests
+├── src/                    # Soroban smart contract modules (`soroban-sdk` 28.0)
+│   ├── lib.rs              # Root contract facade (`NebulaNomadContract`) & re-exports
+│   ├── nebula_explorer.rs  # 16×16 procedural nebula scanning
+│   ├── nebula_gen.rs       # Validated anomaly layouts with TTL lifecycle
+│   ├── resource_minter/    # Resource minting, balances & supply accounting
+│   ├── ship_nft.rs         # Explorer ship NFT minting & transfers
+│   ├── nomad_bonding.rs    # Multi-sig cooperative bonds & yield delegation
+│   ├── access_control/     # Role-based access control & multisig patterns
+│   ├── metadata_resolver.rs# IPFS URI/CID resolution, TTL cache, validation & fallback
+│   ├── randomness_oracle.rs# Commit-reveal multi-source randomness oracle & audit trail
+│   ├── bug_bounty_payout.rs# On-chain security bounty approvals & timelocked payouts
+│   └── ...                 # Economy, staking, DEX, governance, bridge & gameplay modules
+├── tests/                  # Grouped integration, security, fuzz, chaos & upgrade tests
+├── benches/                # Gas, performance regression & WASM size benchmarks
+├── scripts/                # Build, deploy, verify, rollback, backup & storage-key scripts
+├── backend/                # Analytics API & WebSocket server
+├── frontend/               # Web / PWA client
+├── sdk/                    # TypeScript client SDK
+├── services/               # Relayer, streaming, webhook & notification services
+├── infrastructure/         # Terraform IaC & backup configs
+├── monitoring/             # Prometheus, Grafana & Alertmanager stack
+├── docs/                   # Documentation hub (`docs/README.md`) & ADRs
+├── .github/workflows/      # CI/CD, security, coverage & size-regression pipelines
+└── Cargo.toml              # Rust package manifest & test/bench targets
 ```
 
 Key directories:
@@ -139,30 +146,43 @@ cargo clippy --fix --allow-dirty
   ```
 
 ### Test Suite Execution
-- **Run Unit Tests**:
+- **Run Full Test Suite**:
   ```bash
-  cargo test --locked
+  cargo test --all --locked
   ```
 
-- **Run Specific Test Module**:
+- **Run Specific Integration Test Target** (targets are defined in `Cargo.toml`):
   ```bash
-  cargo test --test contract_tests
+  cargo test --locked --test test_dex_integration
+  cargo test --locked --test test_metadata_resolver
+  cargo test --locked --test test_randomness_oracle
+  cargo test --locked --test security_storage_keys
   ```
 
-### Code Formatting & Linting
-- **Clippy Analysis**:
-  ```bash
-  cargo clippy --all-targets -- -D warnings
-  ```
-
+### Code Formatting, Linting & CI Parity Checks
 - **Rustfmt Verification**:
   ```bash
-  cargo fmt --check
+  cargo fmt --all -- --check
+  ```
+
+- **Clippy Analysis (Zero Warnings, Pedantic Enabled)**:
+  ```bash
+  cargo clippy --all-targets --all-features --locked -- -D warnings
+  ```
+
+- **Storage-Key Collision Check (Required in CI)**:
+  ```bash
+  python3 scripts/check_storage_keys.py --strict
   ```
 
 - **Documentation Build Verification**:
   ```bash
-  cargo doc --no-deps
+  RUSTDOCFLAGS="-D missing_docs" cargo doc --all --no-deps --document-private-items=false --locked
+  ```
+
+- **Contract Size Budget (≤ 64 KB Optimized WASM)**:
+  ```bash
+  python3 scripts/check-wasm-sizes.py
   ```
 
 ---
@@ -214,7 +234,7 @@ mod tests {
         
         // Generate layout
         let caller = Address::generate(&env);
-        env.mock_all_signatures();
+        env.mock_all_auths();
         
         let seed = BytesN::from_array(&env, &[1u8; 32]);
         let layout = NebulaGen::generate_validated_nebula_layout(
@@ -237,8 +257,8 @@ cargo test --locked
 # Run with output (helpful for debugging)
 cargo test --locked -- --nocapture --test-threads=1
 
-# Run tests in a specific file
-cargo test --locked --test contract_tests
+# Run tests in a specific target
+cargo test --locked --test integration_tests
 
 # Run a specific test by name
 cargo test --locked test_generate_layout
@@ -346,10 +366,11 @@ Guidelines:
 
 ### Testing Gotchas
 
-- **Mock signatures before calling authenticated functions**: `env.mock_all_signatures()`
-- **Ledger state must be set** before certain operations
+- **Mock auths before calling authenticated functions**: `env.mock_all_auths()` (Soroban SDK 28)
+- **Ledger state must be set** via `env.ledger().with_mut(|li| { ... })` before timestamp/TTL-sensitive operations
 - **Storage is isolated per test** - no cross-test pollution (good!)
-- **Register contract before using client** - `env.register_contract(None, Contract)`
+- **Register contract before using client** - `env.register(NebulaNomadContract, ())`
+- **Prefix every storage-key enum variant with its module name** (never bare `Admin`, `Config`, `Counter`, etc.) and verify with `python3 scripts/check_storage_keys.py --strict` — see [STORAGE_KEY_CONVENTIONS.md](STORAGE_KEY_CONVENTIONS.md)
 
 ---
 
@@ -378,12 +399,13 @@ Report in GitHub Issues with:
 
 ### Example 1: Defining Storage Keys & Contract Methods
 ```rust
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Symbol};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
 
+// Always prefix storage key variants with the module name to prevent collisions!
 #[contracttype]
-pub enum DataKey {
-    Admin,
-    Counter,
+pub enum ExampleKey {
+    ExampleAdmin,
+    ExampleCounter,
 }
 
 #[contract]
@@ -393,14 +415,18 @@ pub struct NomadContract;
 impl NomadContract {
     pub fn initialize(env: Env, admin: Address) {
         admin.require_auth();
-        env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::Counter, &0u32);
+        env.storage().instance().set(&ExampleKey::ExampleAdmin, &admin);
+        env.storage().instance().set(&ExampleKey::ExampleCounter, &0u32);
     }
 
     pub fn increment(env: Env) -> u32 {
-        let mut count: u32 = env.storage().instance().get(&DataKey::Counter).unwrap_or(0);
+        let mut count: u32 = env
+            .storage()
+            .instance()
+            .get(&ExampleKey::ExampleCounter)
+            .unwrap_or(0);
         count += 1;
-        env.storage().instance().set(&DataKey::Counter, &count);
+        env.storage().instance().set(&ExampleKey::ExampleCounter, &count);
         count
     }
 }
@@ -411,9 +437,9 @@ impl NomadContract {
 #[test]
 fn test_contract_initialization() {
     let env = Env::default();
-    env.mock_all_signatures();
+    env.mock_all_auths();
 
-    let contract_id = env.register_contract(None, NomadContract);
+    let contract_id = env.register(NomadContract, ());
     let client = NomadContractClient::new(&env, &contract_id);
     let admin = Address::generate(&env);
 
