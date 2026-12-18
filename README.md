@@ -66,15 +66,23 @@
 
 ---
 
-## 📖 API Documentation
+## 📖 Documentation Hub
 
-The full contract API is documented in the OpenAPI 3.0 spec:
+Explore the complete documentation suite via the **[Documentation Index](docs/README.md)**:
 
-- **Interactive Swagger UI**: [`docs/api/swagger-ui/index.html`](docs/api/swagger-ui/index.html)
-- **Static Redoc Reference**: [`docs/api/index.html`](docs/api/index.html)
-- **OpenAPI YAML Source**: [`docs/api/openapi.yaml`](docs/api/openapi.yaml)
+| Guide | Purpose |
+|-------|---------|
+| [User Guide](docs/USER_GUIDE.md) | Player onboarding, wallets, Ship NFTs, nebula scanning, DEX trading, Nomad Bonding, staking & fairness verification |
+| [Developer Guide](docs/DEVELOPER_GUIDE.md) | Local toolchain setup, Soroban SDK 28 testing patterns, CI parity checks & contribution workflow |
+| [API Reference](docs/API_REFERENCE.md) | Curated contract entry points, types, errors & Rust/CLI examples ([OpenAPI YAML](docs/api/openapi.yaml)) |
+| [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) | Local Docker, Futurenet, Testnet & Mainnet deployment, WASM optimization & rollback ([Runbooks](docs/runbooks/README.md)) |
+| [Architecture](docs/ARCHITECTURE.md) | Full-stack architecture, Soroban domain layout & [ADRs 001–011](docs/adr/README.md) |
+| [Metadata Resolver](docs/METADATA_RESOLVER.md) | IPFS URI/CID resolution, TTL caching, schema/integrity validation, pinning & fallback metadata |
+| [Randomness Oracle](docs/RANDOMNESS_ORACLE.md) | Multi-source commit-reveal randomness, unbiased range derivation & verifiable audit trail |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Build, Soroban CLI, WASM 64 KB budget, storage-key collisions & runtime error fixes |
+| [Security Policy](docs/SECURITY.md) & [Bug Bounty](docs/BUG_BOUNTY.md) | Responsible disclosure, mainnet bounty scope, reward tiers, SLAs & submission template |
 
-To generate documentation locally:
+To generate Rustdoc and OpenAPI documentation locally:
 
 ```bash
 ./scripts/generate-docs.sh
@@ -109,14 +117,14 @@ To generate documentation locally:
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourorg/stellar-nebula-nomad.git
+git clone https://github.com/Space-Nebula/stellar-nebula-nomad.git
 cd stellar-nebula-nomad
 
-# Install dependencies
-cargo build
+# Install dependencies and build (locked)
+cargo build --locked
 
 # Run local tests
-cargo test
+cargo test --all --locked
 ```
 
 ### Docker (local full stack)
@@ -276,22 +284,27 @@ flowchart TD
 
 ```
 stellar-nebula-nomad/
-├── src/
-│   ├── lib.rs                    # Main contract entry point
-│   ├── nebula_explorer.rs        # Procedural generation logic
+├── src/                          # Soroban smart contract suite (`soroban-sdk` 28.0)
+│   ├── lib.rs                    # Root contract facade (`NebulaNomadContract`) & re-exports
+│   ├── nebula_explorer.rs        # Procedural 16×16 nebula scanning
+│   ├── nebula_gen.rs             # Anomaly layout generation & TTL lifecycle
+│   ├── resource_minter/          # Resource minting & supply ledger
+│   ├── ship_nft.rs               # Explorer ship NFTs & transfers
 │   ├── nomad_bonding.rs          # Multi-sig bonding & yield delegation
-│   ├── resource_minter.rs        # Resource NFT minting
-│   └── ship_registry.rs          # Ship NFT management
-├── tests/
-│   └── integration_tests.rs      # Contract test suite (33 tests)
-├── scripts/
-│   ├── deploy.sh                 # Deployment automation
-│   └── test.sh                   # Test runner
-├── docs/
-│   ├── NOMAD_BONDING_GUIDE.md    # Bonding system guide
-│   └── ABI.md                    # Contract interface specs
-├── examples/
-│   └── scan_example.rs           # Usage examples
+│   ├── metadata_resolver.rs      # IPFS metadata resolution, TTL cache, validation & fallback
+│   ├── randomness_oracle.rs      # Commit-reveal multi-source randomness oracle & audit trail
+│   ├── bug_bounty_payout.rs      # On-chain security bounty engine
+│   └── access_control/           # RBAC, multisig & emergency controls
+├── tests/                        # Unit, integration, security, fuzz, chaos & upgrade suites
+├── benches/                      # Gas, regression & WASM size benchmarks
+├── scripts/                      # deploy.sh, verify.sh, rollback.sh, check_storage_keys.py, pin_metadata.sh
+├── backend/                      # Analytics API & WebSocket server
+├── frontend/                     # Web / PWA client
+├── sdk/                          # TypeScript SDK
+├── services/                     # Relayer, streaming, webhook & notification services
+├── infrastructure/               # Terraform IaC & backup automation
+├── monitoring/                   # Prometheus, Grafana & Alertmanager stack
+├── docs/                         # Full documentation suite (`docs/README.md`) & ADRs
 └── Cargo.toml                    # Rust package manifest
 ```
 
@@ -432,7 +445,7 @@ git push origin feat/add-asteroid-mining
 
 ### Issue Templates
 
-When reporting bugs, please use our [issue template](https://github.com/yourorg/stellar-nebula-nomad/issues/new?template=bug_report.md):
+When reporting bugs, please open a [GitHub Issue](https://github.com/Space-Nebula/stellar-nebula-nomad/issues/new/choose) (for security vulnerabilities, see [docs/BUG_BOUNTY.md](docs/BUG_BOUNTY.md) and submit privately via [GitHub Security Advisories](https://github.com/Space-Nebula/stellar-nebula-nomad/security/advisories/new)):
 
 ```markdown
 ### Describe the bug
@@ -487,7 +500,7 @@ Harassment, discrimination, and other inappropriate conduct will not be tolerate
 
 ### Reporting
 
-If you witness or experience unacceptable behavior, please report it to the maintainers at [email@example.com]. All reports are confidential.
+If you witness or experience unacceptable behavior, please report it confidentially to the maintainers via [GitHub Security Advisories](https://github.com/Space-Nebula/stellar-nebula-nomad/security/advisories/new) or the community moderation channel. All reports are confidential.
 
 **Full Code of Conduct**: [Contributor Covenant v2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)
 
@@ -606,7 +619,7 @@ Nebula Nomad exists thanks to:
 
 ### Special Thanks
 
-We'd like to thank everyone who has contributed bug reports, suggestions, or code. Check out our [contributors page](https://github.com/yourorg/stellar-nebula-nomad/graphs/contributors) to see all amazing folks involved.
+We'd like to thank everyone who has contributed bug reports, suggestions, or code. Check out our [contributors page](https://github.com/Space-Nebula/stellar-nebula-nomad/graphs/contributors) to see all amazing folks involved.
 
 ---
 
@@ -634,18 +647,6 @@ Nebula Nomad is released under the **MIT License**. See [LICENSE](LICENSE) for f
 
 ### Security Issues
 
-If you discover a security vulnerability, **please do not open a public issue**. Instead, email security@example.com with:
-
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
+If you discover a security vulnerability, **please do not open a public issue**. Submit it privately via [GitHub Private Security Advisories](https://github.com/Space-Nebula/stellar-nebula-nomad/security/advisories/new) using our [Bug Bounty Submission Form](docs/BUG_BOUNTY_SUBMISSION.md). See [docs/SECURITY.md](docs/SECURITY.md) and [docs/BUG_BOUNTY.md](docs/BUG_BOUNTY.md) for scope, SLAs, and reward tiers.
 
 **Built by the Nebula Nomad community**
-
-
----
-
-## Auto-generated contribution
-
-Added by bounty bot.
