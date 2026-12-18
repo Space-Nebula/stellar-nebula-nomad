@@ -52,7 +52,18 @@ pub enum LootError {
     SeedMismatch = 8,
     /// Caller doesn't own this open request.
     NotRequestOwner = 9,
+    /// Special item id is not registered.
+    ItemNotFound = 10,
+    /// Invalid pity configuration.
+    InvalidPityConfig = 11,
 }
+
+/// Loot-token compensation granted when a duplicate special item is rolled.
+pub const DUPLICATE_REFUND_TOKENS: u64 = 25;
+/// Guaranteed special item after this many opens without one.
+pub const DEFAULT_PITY_THRESHOLD: u64 = 20;
+/// Highest bps roll value; matches box odds tables.
+pub const LOOT_BPS_TOTAL: u32 = 10_000;
 
 impl crate::error_standard::StandardContractError for LootError {
     fn descriptor(self) -> crate::error_standard::ErrorDescriptor {
@@ -78,6 +89,15 @@ pub enum LootDataKey {
     LootTokenBalance(Address),
     OpenRequest(u64),
     OpenRequestCounter,
+    /// Registered special item definitions.
+    LootItemDef(u64),
+    LootItemDefCounter,
+    /// Whether a player already owns a unique special item.
+    LootPlayerItem(Address, u64),
+    /// Opens since the player last received a special item.
+    LootPity(Address),
+    /// Item id from the player's most recent special roll, consumed on claim.
+    LootPendingRoll(Address),
 }
 
 // ── Data Types ────────────────────────────────────────────────────────────
@@ -127,6 +147,39 @@ pub struct LootResult {
     pub amount: u64,
     pub player_seed: BytesN<32>,
     pub server_seed: BytesN<32>,
+}
+
+/// Five-tier rarity ladder shared by loot boxes and difficulty scaling.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LootRarity {
+    Common,
+    Uncommon,
+    Rare,
+    Epic,
+    Legendary,
+}
+
+/// A unique, registered special item. Only one copy can ever be owned by a
+/// player; further rolls are converted to loot tokens instead of duplicating.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct SpecialItem {
+    pub item_id: u64,
+    pub name: soroban_sdk::String,
+    pub rarity: LootRarity,
+    pub resource_type: ResourceType,
+    pub amount: u64,
+}
+
+/// Outcome of a special-item roll, including duplicate protection metadata.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct SpecialRoll {
+    pub item: SpecialItem,
+    pub pity_triggered: bool,
+    /// True when a duplicate was converted into a loot-token refund.
+    pub duplicate_refunded: bool,
 }
 
 // ── Admin ───────────────────────────────────────────────────────────────
@@ -216,6 +269,68 @@ pub fn get_box_type(env: &Env, box_type_id: u64) -> Result<LootBoxType, LootErro
         .persistent()
         .get(&LootDataKey::BoxType(box_type_id))
         .ok_or(LootError::BoxTypeNotFound)
+}
+
+// ── Rarity tiers and special items ─────────────────────────────────────
+
+/// Register a unique special item. Admin only; definitions are immutable and
+/// publicly readable so drop tables can be audited.
+pub fn register_special_item(
+    env: &Env,
+    admin: &Address,
+    name: soroban_sdk::String,
+    rarity: LootRarity,
+    resource_type: ResourceType,
+    amount: u64,
+) -> Result<u64, LootError> {
+    require_admin(env, admin)?;
+    let counter: u64 = env
+        .storage()
+        .persistent()
+        .get(&LootDataKey::LootItemDefCounter)
+        .unwrap_or(0);
+    let item_id = counter.saturating_add(1);
+    let item = SpecialItem {
+        item_id,
+        name,
+        rarity,
+        resource_type,
+        amount,
+    };
+    env.storage()
+        .persistent()
+        .set(&LootDataKey::LootItemDefCounter, &item_id);
+    env.storage()
+        .persistent()
+        .set(&LootDataKey::LootItemDef(item_id), &item);
+    env.events().publish(
+        (symbol_short!("loot"), symbol_short!("itemdef")),
+        (item_id, item.rarity),
+    );
+    Ok(item_id)
+}
+
+pub fn get_special_item(env: &Env, item_id: u64) -> Result<SpecialItem, LootError> {
+    env.storage()
+        .persistent()
+        .get(&LootDataKey::LootItemDef(item_id))
+        .ok_or(LootError::ItemNotFound)
+}
+
+/// Map a 0..10_000 roll onto a rarity tier. Rarer tiers are progressively
+/// smaller: 70% / 25% / 4% / 0.9% / 0.1%.
+pub fn rarity_for_roll(roll_bps: u32) -> LootRarity {
+    if roll_bps < 7_000 {
+        LootRarity::Common
+    } else if roll_bps < 9_500 {
+        LootRarity::Uncommon
+    } else if roll_bps < 9_900 {
+        LootRarity::Rare
+    } else if roll_bps < 9_990 {
+        LootRarity::Epic
+    } else {
+        LootRarity::Legendary
+    }
 }
 
 // ── LootToken (non-transferable, earn-only currency) ─────────────────────
@@ -351,6 +466,11 @@ pub fn reveal_loot_open(
     let outcome_hash: BytesN<32> = env.crypto().sha256(&combined).into();
     let entry = pick_weighted_entry(env, &box_type.entries, &outcome_hash);
 
+    // Every ordinary open advances the pity counter; a special-item claim
+    // resets it. This is what makes rare drops reliably exciting instead of
+    // purely theoretical.
+    update_pity_counter(env, &request.player, false);
+
     resource_minter::credit_balance(env, player, &entry.resource_type, entry.amount)
         .map_err(|_| LootError::InvalidOddsTable)?;
 
@@ -419,6 +539,159 @@ fn pick_weighted_entry(
     // so `roll` (< 10_000) always falls inside the loop above. This is an
     // unreachable safety net, not a real fallback path.
     entries.get(entries.len() - 1).unwrap()
+}
+
+// ── Duplicate protection and pity ───────────────────────────────────────
+
+/// Number of opens since the player last received a special item.
+pub fn get_pity_counter(env: &Env, player: &Address) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&LootDataKey::LootPity(player.clone()))
+        .unwrap_or(0)
+}
+
+fn update_pity_counter(env: &Env, player: &Address, got_special: bool) -> u64 {
+    let next = if got_special {
+        0
+    } else {
+        get_pity_counter(env, player).saturating_add(1)
+    };
+    env.storage()
+        .persistent()
+        .set(&LootDataKey::LootPity(player.clone()), &next);
+    next
+}
+
+fn credit_loot_tokens_direct(env: &Env, player: &Address, amount: u64) -> u64 {
+    let key = LootDataKey::LootTokenBalance(player.clone());
+    let balance: u64 = env.storage().persistent().get(&key).unwrap_or(0);
+    let next = balance.saturating_add(amount);
+    env.storage().persistent().set(&key, &next);
+    env.events().publish(
+        (symbol_short!("loot"), symbol_short!("grant")),
+        (player.clone(), amount),
+    );
+    next
+}
+
+/// Roll a special item from `entropy` using the five-tier rarity ladder.
+/// Reaching [`DEFAULT_PITY_THRESHOLD`] guarantees a legendary roll. The roll
+/// is stored as pending for this player; call [`claim_special_item`] to take
+/// ownership. A new roll replaces any unclaimed pending roll.
+pub fn roll_special_item(
+    env: &Env,
+    player: &Address,
+    entropy: BytesN<32>,
+) -> Result<SpecialRoll, LootError> {
+    player.require_auth();
+    let count = env
+        .storage()
+        .persistent()
+        .get::<_, u64>(&LootDataKey::LootItemDefCounter)
+        .unwrap_or(0);
+    if count == 0 {
+        return Err(LootError::ItemNotFound);
+    }
+
+    let pity = get_pity_counter(env, player);
+    let pity_triggered = pity >= DEFAULT_PITY_THRESHOLD;
+
+    let entropy_bytes: Bytes = entropy.into();
+    let pity_bytes: Bytes = Bytes::from_array(env, &pity.to_be_bytes());
+    let mut combined = Bytes::new(env);
+    combined.append(&entropy_bytes);
+    combined.append(&pity_bytes);
+    let hash: BytesN<32> = env.crypto().sha256(&combined).into();
+    let hash_bytes: Bytes = hash.into();
+    let mut source: u32 = 0;
+    for i in 0..4u32 {
+        source = (source << 8) | (hash_bytes.get(i).unwrap_or(0) as u32);
+    }
+    let roll = source % LOOT_BPS_TOTAL;
+
+    let rarity = if pity_triggered {
+        LootRarity::Legendary
+    } else {
+        rarity_for_roll(roll)
+    };
+
+    let mut chosen: Option<SpecialItem> = None;
+    let mut fallback: Option<SpecialItem> = None;
+    for id in 1..=count {
+        if let Ok(item) = get_special_item(env, id) {
+            if fallback.is_none() {
+                fallback = Some(item.clone());
+            }
+            if item.rarity == rarity {
+                chosen = Some(item);
+                break;
+            }
+        }
+    }
+    let item = chosen.or(fallback).ok_or(LootError::ItemNotFound)?;
+    let already_owned = env
+        .storage()
+        .persistent()
+        .has(&LootDataKey::LootPlayerItem(player.clone(), item.item_id));
+    env.storage().persistent().set(
+        &LootDataKey::LootPendingRoll(player.clone()),
+        &item.item_id,
+    );
+    env.events().publish(
+        (symbol_short!("loot"), symbol_short!("rolled")),
+        (player.clone(), item.item_id, pity_triggered),
+    );
+    Ok(SpecialRoll {
+        item,
+        pity_triggered,
+        duplicate_refunded: already_owned,
+    })
+}
+
+/// Claim a rolled special item. First ownership is unique; duplicates are
+/// converted into non-transferable loot tokens so collections never contain
+/// two copies of the same item.
+///
+/// Returns `true` when the reward was duplicate-protected.
+pub fn claim_special_item(
+    env: &Env,
+    player: &Address,
+    item_id: u64,
+) -> Result<bool, LootError> {
+    player.require_auth();
+    let pending_item: u64 = env
+        .storage()
+        .persistent()
+        .get(&LootDataKey::LootPendingRoll(player.clone()))
+        .ok_or(LootError::ItemNotFound)?;
+    if pending_item != item_id {
+        return Err(LootError::ItemNotFound);
+    }
+    env.storage()
+        .persistent()
+        .remove(&LootDataKey::LootPendingRoll(player.clone()));
+
+    let item = get_special_item(env, item_id)?;
+    let key = LootDataKey::LootPlayerItem(player.clone(), item_id);
+    if env.storage().persistent().has(&key) {
+        credit_loot_tokens_direct(env, player, DUPLICATE_REFUND_TOKENS);
+        env.events().publish(
+            (symbol_short!("loot"), symbol_short!("duprefnd")),
+            (player.clone(), item_id, DUPLICATE_REFUND_TOKENS),
+        );
+        return Ok(true);
+    }
+
+    env.storage().persistent().set(&key, &true);
+    update_pity_counter(env, player, true);
+    resource_minter::credit_balance(env, player, &item.resource_type, item.amount)
+        .map_err(|_| LootError::InvalidOddsTable)?;
+    env.events().publish(
+        (symbol_short!("loot"), symbol_short!("unique")),
+        (player.clone(), item_id, item.rarity),
+    );
+    Ok(false)
 }
 
 #[cfg(test)]
