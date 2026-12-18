@@ -41,6 +41,29 @@ export * from './analytics/UserMetricsPanel';
 export * from './analytics/EconomicMetricsPanel';
 export * from './analytics/GameMetricsPanel';
 export * from './analytics/SocialMetricsPanel';
+export * from './analytics/EngagementMetricsPanel';
+export * from './analytics/PerformanceMetricsPanel';
 export * from './analytics/DateRangeFilter';
 export * from './analytics/DrillDownModal';
 export * from './analytics/AnalyticsExport';
+
+// Community & social components
+export * from './community/DiscussionForum';
+export * from './community/PlayerProfileCard';
+export * from './community/SocialActivityFeed';
+export * from './community/CommunityEventsPanel';
+export * from './community/ContentSharingGallery';
+export * from './community/ModerationPanel';
+
+// Onboarding & tutorial components
+export * from './onboarding/WelcomeModal';
+export * from './onboarding/TutorialWalkthrough';
+export * from './onboarding/FirstActionsChecklist';
+export * from './onboarding/CompletionRewardBanner';
+
+// Admin panel components
+export * from './admin/UserManagementPanel';
+export * from './admin/ModerationQueuePanel';
+export * from './admin/ConfigManagementPanel';
+export * from './admin/SystemControlsPanel';
+export * from './admin/EmergencyControlsPanel';

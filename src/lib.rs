@@ -257,8 +257,11 @@ pub use nebula_gen::{
     Anomaly, AnomalyType, NebulaError as NebulaGenError, NebulaGenLayout, ResourceClass,
 };
 pub use onboarding_tutorial::{
-    OnboardingError, PlayerProfile as OnboardingPlayerProfile, TutorialProgress, STEP_REWARDS,
-    TOTAL_STEPS,
+    CompletionRewardClaim, DisclosureStatus, FirstAction, FirstActionsProgress, OnboardingError,
+    OnboardingSummary, PlayerProfile as OnboardingPlayerProfile, TutorialProgress, WelcomeState,
+    ALL_DISCLOSURE_FLAGS, ALL_FIRST_ACTIONS_MASK, COMPLETION_BONUS_REWARD, FLAG_DASHBOARD,
+    FLAG_GOVERNANCE_PVP, FLAG_GUILDS, FLAG_MARKETPLACE, FLAG_NEBULA_SCAN, MAX_FOCUS_ID,
+    STEP_REWARDS, TOTAL_FIRST_ACTIONS, TOTAL_STEPS,
 };
 pub use player_profile::{
     PlayerProfile, ProfileError, ProfileSection, ProfileSectionData, ProgressUpdate,
@@ -1341,6 +1344,82 @@ impl NebulaNomadContract {
         path: Vec<u32>,
     ) -> Result<(), OnboardingError> {
         onboarding_tutorial::set_tutorial_path(&env, &admin, path)
+    }
+
+    /// Complete the onboarding welcome flow and choose a playstyle focus.
+    pub fn complete_welcome(
+        env: Env,
+        player: Address,
+        focus: u32,
+    ) -> Result<WelcomeState, OnboardingError> {
+        onboarding_tutorial::complete_welcome(&env, &player, focus)
+    }
+
+    /// Skip the onboarding welcome flow with default focus.
+    pub fn skip_welcome(env: Env, player: Address) -> Result<WelcomeState, OnboardingError> {
+        onboarding_tutorial::skip_welcome(&env, &player)
+    }
+
+    /// Retrieve the player's welcome flow state.
+    pub fn get_welcome_state(env: Env, player: Address) -> Option<WelcomeState> {
+        onboarding_tutorial::get_welcome_state(&env, &player)
+    }
+
+    /// Opt out of the tutorial and unlock all progressive disclosure tiers.
+    pub fn skip_tutorial(env: Env, player: Address) -> Result<(), OnboardingError> {
+        onboarding_tutorial::skip_tutorial(&env, &player)
+    }
+
+    /// Record a guided first action in the onboarding state machine.
+    pub fn record_first_action(
+        env: Env,
+        player: Address,
+        action: FirstAction,
+    ) -> Result<FirstActionsProgress, OnboardingError> {
+        onboarding_tutorial::record_first_action(&env, &player, action)
+    }
+
+    /// Get the player's guided first-actions progress.
+    pub fn get_first_actions(env: Env, player: Address) -> FirstActionsProgress {
+        onboarding_tutorial::get_first_actions(&env, &player)
+    }
+
+    /// Get the next uncompleted guided first action for a player.
+    pub fn get_next_guided_action(env: Env, player: Address) -> Option<FirstAction> {
+        onboarding_tutorial::get_next_guided_action(&env, &player)
+    }
+
+    /// Get the player's progressive disclosure tier and unlocked flags.
+    pub fn get_disclosure_status(env: Env, player: Address) -> DisclosureStatus {
+        onboarding_tutorial::get_disclosure_status(&env, &player)
+    }
+
+    /// Check whether a specific progressive disclosure feature flag is unlocked.
+    pub fn is_feature_unlocked(env: Env, player: Address, feature_flag: u32) -> bool {
+        onboarding_tutorial::is_feature_unlocked(&env, &player, feature_flag)
+    }
+
+    /// Claim the one-time onboarding completion bonus reward.
+    pub fn claim_completion_reward(
+        env: Env,
+        player: Address,
+    ) -> Result<CompletionRewardClaim, OnboardingError> {
+        onboarding_tutorial::claim_completion_reward(&env, &player)
+    }
+
+    /// Get the completion reward claim receipt for a player, if claimed.
+    pub fn get_completion_claim(env: Env, player: Address) -> Option<CompletionRewardClaim> {
+        onboarding_tutorial::get_completion_reward_claim(&env, &player)
+    }
+
+    /// Get a consolidated onboarding summary for a player.
+    pub fn get_onboarding_summary(env: Env, player: Address) -> OnboardingSummary {
+        onboarding_tutorial::get_onboarding_summary(&env, &player)
+    }
+
+    /// Get the active tutorial step path.
+    pub fn get_tutorial_path(env: Env) -> Vec<u32> {
+        onboarding_tutorial::get_tutorial_path(&env)
     }
 
     // ─── Session Manager ──────────────────────────────────────────────────
