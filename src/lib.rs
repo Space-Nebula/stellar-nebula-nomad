@@ -363,8 +363,19 @@ pub use gas_recovery::{
 };
 pub use gifting_system::{Gift, GiftError};
 pub use metadata_resolver::{
-    batch_resolve_metadata, get_current_gateway, resolve_metadata, set_gateway, set_metadata_uri,
-    MetadataError, TokenMetadata, MAX_METADATA_BATCH,
+    adjust_batch_to_budget, batch_resolve_metadata, batch_resolve_metadata_within_budget,
+    build_gateway_url, check_pin_status, configure_cache, estimate_batch_gas, get_cache_stats,
+    get_current_gateway, get_fallback_metadata, get_metadata_descriptor, get_pin_count,
+    invalidate_metadata_cache, is_auto_pin_enabled, max_batch_for_budget, parse_metadata_uri,
+    purge_expired_cache, register_metadata_descriptor, resolve_metadata, resolve_metadata_cached,
+    resolve_metadata_with_fallback, resolve_uri_with_gateway, set_auto_pin_enabled,
+    set_fallback_metadata, set_gateway, set_gateway_validated, set_metadata_uri,
+    update_pin_status, validate_metadata_descriptor, verify_content_integrity, CacheConfig,
+    CacheStats, CachedMetadata, FallbackMetadata, MediaFormat, MetadataDescriptor, MetadataError,
+    ParsedMetadataUri, PinStatus, PinStatusResult, ResolvedMetadataOutcome, TokenMetadata,
+    UriScheme, CURRENT_SCHEMA_VERSION, DEFAULT_CACHE_TTL_SECS, DEFAULT_MAX_CACHE_ENTRIES,
+    DEFAULT_METADATA_GAS_BUDGET, GAS_PER_METADATA_RESOLVE, MAX_DESCRIPTION_LEN,
+    MAX_METADATA_BATCH, MAX_METADATA_PAYLOAD_BYTES, MAX_NAME_LEN, MAX_URI_BYTES,
 };
 pub use randomness_oracle::{
     get_entropy_pool, request_random_seed, verify_and_fallback, OracleError,
@@ -1985,6 +1996,97 @@ impl NebulaNomadContract {
     /// Return the currently configured IPFS gateway prefix.
     pub fn get_current_gateway(env: Env) -> Bytes {
         metadata_resolver::get_current_gateway(&env)
+    }
+
+    /// Update the IPFS gateway prefix with strict URL validation. Admin-only.
+    pub fn set_gateway_validated(
+        env: Env,
+        admin: Address,
+        gateway: Bytes,
+    ) -> Result<(), MetadataError> {
+        metadata_resolver::set_gateway_validated(&env, &admin, gateway)
+    }
+
+    /// Parse an IPFS metadata URI or CID and resolve it against the active gateway.
+    pub fn parse_metadata_uri(env: Env, uri: Bytes) -> Result<ParsedMetadataUri, MetadataError> {
+        metadata_resolver::parse_metadata_uri(&env, &uri)
+    }
+
+    /// Resolve token metadata using the bounded TTL cache.
+    pub fn resolve_metadata_cached(
+        env: Env,
+        token_id: u64,
+    ) -> Result<CachedMetadata, MetadataError> {
+        metadata_resolver::resolve_metadata_cached(&env, token_id)
+    }
+
+    /// Configure the bounded metadata cache TTL and max capacity. Admin-only.
+    pub fn configure_metadata_cache(
+        env: Env,
+        admin: Address,
+        ttl_secs: u64,
+        max_entries: u32,
+    ) -> Result<(), MetadataError> {
+        metadata_resolver::configure_cache(&env, &admin, ttl_secs, max_entries)
+    }
+
+    /// Return current metadata cache occupancy and policy settings.
+    pub fn get_metadata_cache_stats(env: Env) -> CacheStats {
+        metadata_resolver::get_cache_stats(&env)
+    }
+
+    /// Explicitly invalidate a cached metadata entry. Admin-only.
+    pub fn invalidate_metadata_cache(env: Env, admin: Address, token_id: u64) -> bool {
+        metadata_resolver::invalidate_metadata_cache(&env, &admin, token_id)
+    }
+
+    /// Purge all expired entries from the temporary metadata cache.
+    pub fn purge_expired_metadata_cache(env: Env) -> u32 {
+        metadata_resolver::purge_expired_cache(&env)
+    }
+
+    /// Register a schema-validated metadata descriptor with integrity hash.
+    pub fn register_metadata_descriptor(
+        env: Env,
+        caller: Address,
+        descriptor: MetadataDescriptor,
+    ) -> Result<(), MetadataError> {
+        metadata_resolver::register_metadata_descriptor(&env, &caller, descriptor)
+    }
+
+    /// Retrieve the schema-validated metadata descriptor for a token.
+    pub fn get_metadata_descriptor(
+        env: Env,
+        token_id: u64,
+    ) -> Result<MetadataDescriptor, MetadataError> {
+        metadata_resolver::get_metadata_descriptor(&env, token_id)
+    }
+
+    /// Verify a metadata payload matches its expected SHA-256 content hash.
+    pub fn verify_metadata_integrity(
+        env: Env,
+        payload: Bytes,
+        expected_hash: BytesN<32>,
+    ) -> Result<(), MetadataError> {
+        metadata_resolver::verify_content_integrity(&env, &payload, &expected_hash)
+    }
+
+    /// Configure global fallback metadata served when token metadata is absent. Admin-only.
+    pub fn set_fallback_metadata(
+        env: Env,
+        admin: Address,
+        cid: Bytes,
+        media_format: MediaFormat,
+    ) -> Result<(), MetadataError> {
+        metadata_resolver::set_fallback_metadata(&env, &admin, cid, media_format)
+    }
+
+    /// Resolve token metadata with graceful fallback on missing entries.
+    pub fn resolve_metadata_with_fallback(
+        env: Env,
+        token_id: u64,
+    ) -> Result<ResolvedMetadataOutcome, MetadataError> {
+        metadata_resolver::resolve_metadata_with_fallback(&env, token_id)
     }
 
     // ─── Batch Ship Operations (Issue #31) ───────────────────────────────
