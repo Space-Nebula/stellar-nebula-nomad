@@ -63,7 +63,6 @@ mod player_segmentation;
 mod pvp_combat;
 /// Server-side anti-cheat detection, scoring, review and appeals for PvP (Issue #593).
 pub mod anti_cheat;
-mod referral_system;
 /// Referral codes, tracking, rewards and anti-abuse (#701).
 pub mod referral_system;
 /// Rate-limited resource minting and the player balance ledger.
@@ -93,6 +92,8 @@ pub use difficulty_scaler::{DifficultyError, DifficultyResult, RarityWeights};
 pub mod dynamic_pricing;
 pub mod emergency_controls;
 pub mod event_framework;
+/// Feature flags for gradual rollouts, A/B experiments, and emergency kill-switches (#723).
+pub mod feature_flags;
 #[cfg(test)]
 mod event_gas_tests;
 /// Shared on-chain event emission helpers and severity levels.

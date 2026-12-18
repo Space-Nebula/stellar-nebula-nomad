@@ -25,3 +25,5 @@ export * from './views/MarketOracleDashboard';
 export * from './views/TreasureVaultPanel';
 export * from './utils/notifications';
 export * from './views/NotificationCenter';
+export * from './utils/featureFlags';
+export * from './contexts/FeatureFlagContext';
