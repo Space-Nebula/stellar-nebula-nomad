@@ -12,6 +12,8 @@ incident.
 | [incident-response.md](incident-response.md) | Something is wrong in production right now | Classify severity (§1), freeze the feature (§2.1) |
 | [MONITORING.md](MONITORING.md) | Need dashboards, alerts, or logs | `docker compose -f monitoring/docker-compose.yml up -d` |
 | [INFRASTRUCTURE.md](INFRASTRUCTURE.md) | Terraform layout and environment changes | `terraform plan` before any `apply` |
+| [MAINNET_LAUNCH_PLAN.md](../MAINNET_LAUNCH_PLAN.md) | Coordinating Stellar Mainnet launch (T-14d to T+7d) | Complete T-24h readiness checklist & launch drills |
+| [FEATURE_FLAGS.md](../FEATURE_FLAGS.md) | Progressive rollouts, A/B experiments, and kill-switches | Engage `trigger_kill_switch` for instant < 60s shutoff |
 
 Related docs outside this directory: [TROUBLESHOOTING.md](../TROUBLESHOOTING.md)
 (general developer troubleshooting), [DISASTER_RECOVERY_PLAN.md](../DISASTER_RECOVERY_PLAN.md),
