@@ -54,3 +54,9 @@ export * from './community/SocialActivityFeed';
 export * from './community/CommunityEventsPanel';
 export * from './community/ContentSharingGallery';
 export * from './community/ModerationPanel';
+
+// Onboarding & tutorial components
+export * from './onboarding/WelcomeModal';
+export * from './onboarding/TutorialWalkthrough';
+export * from './onboarding/FirstActionsChecklist';
+export * from './onboarding/CompletionRewardBanner';

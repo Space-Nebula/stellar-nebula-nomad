@@ -28,3 +28,5 @@ export * from './views/NotificationCenter';
 export * from './utils/community';
 export * from './views/CommunityHub';
 export * from './views/ContentPlatform';
+export * from './utils/onboarding';
+export * from './views/OnboardingFlow';
