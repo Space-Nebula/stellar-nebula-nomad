@@ -3,12 +3,19 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { MetricsCollector } from './metrics-collector';
 import { createAnalyticsRouter } from './routes';
+import { CommunityService } from './community-service';
+import { createCommunityRouter } from './community-routes';
 
 dotenv.config();
 
-export const createApp = (collector?: MetricsCollector) => {
+export interface CreateAppServices {
+  community?: CommunityService;
+}
+
+export const createApp = (collector?: MetricsCollector, services?: CreateAppServices) => {
   const app = express();
   const metrics = collector || new MetricsCollector();
+  const community = services?.community || new CommunityService();
 
   app.use(cors());
   app.use(express.json());
@@ -18,6 +25,7 @@ export const createApp = (collector?: MetricsCollector) => {
   });
 
   app.use('/api/analytics', createAnalyticsRouter(metrics));
+  app.use('/api/community', createCommunityRouter(community));
 
   return app;
 };

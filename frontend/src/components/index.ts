@@ -46,3 +46,11 @@ export * from './analytics/PerformanceMetricsPanel';
 export * from './analytics/DateRangeFilter';
 export * from './analytics/DrillDownModal';
 export * from './analytics/AnalyticsExport';
+
+// Community & social components
+export * from './community/DiscussionForum';
+export * from './community/PlayerProfileCard';
+export * from './community/SocialActivityFeed';
+export * from './community/CommunityEventsPanel';
+export * from './community/ContentSharingGallery';
+export * from './community/ModerationPanel';
