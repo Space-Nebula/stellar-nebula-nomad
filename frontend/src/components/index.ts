@@ -41,6 +41,8 @@ export * from './analytics/UserMetricsPanel';
 export * from './analytics/EconomicMetricsPanel';
 export * from './analytics/GameMetricsPanel';
 export * from './analytics/SocialMetricsPanel';
+export * from './analytics/EngagementMetricsPanel';
+export * from './analytics/PerformanceMetricsPanel';
 export * from './analytics/DateRangeFilter';
 export * from './analytics/DrillDownModal';
 export * from './analytics/AnalyticsExport';
