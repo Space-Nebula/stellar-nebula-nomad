@@ -277,6 +277,111 @@ pub fn prune_audit_logs(env: &Env, max_entries: u32) -> u32 {
     removed
 }
 
+// ─── Audit Report ────────────────────────────────────────────────────────────
+
+/// A lightweight summary of retained audit entries grouped by action category.
+#[derive(Clone, Debug, PartialEq)]
+#[contracttype]
+pub struct AuditReport {
+    /// Total entries currently in the log (retained).
+    pub retained: u64,
+    /// Total entries ever logged (counter never resets).
+    pub total_ever: u64,
+    /// Timestamp of the oldest retained entry, or 0 if the log is empty.
+    pub oldest_timestamp: u64,
+    /// Timestamp of the newest retained entry, or 0 if the log is empty.
+    pub newest_timestamp: u64,
+}
+
+/// Generate a summary report over the currently retained audit log.
+///
+/// This is a read-only, permissionless call: any observer (indexer, dashboard)
+/// may request it.
+pub fn generate_audit_report(env: &Env) -> AuditReport {
+    let total_ever = get_audit_count(env);
+    let oldest = oldest_audit_id(env);
+    let retained = total_ever - oldest;
+
+    let mut oldest_ts = 0u64;
+    let mut newest_ts = 0u64;
+
+    if retained > 0 {
+        if let Some(first) = env
+            .storage()
+            .instance()
+            .get::<AuditLoggerKey, AuditEntry>(&AuditLoggerKey::Entry(oldest))
+        {
+            oldest_ts = first.timestamp;
+        }
+        let last_id = total_ever - 1;
+        if let Some(last) = env
+            .storage()
+            .instance()
+            .get::<AuditLoggerKey, AuditEntry>(&AuditLoggerKey::Entry(last_id))
+        {
+            newest_ts = last.timestamp;
+        }
+    }
+
+    AuditReport {
+        retained,
+        total_ever,
+        oldest_timestamp: oldest_ts,
+        newest_timestamp: newest_ts,
+    }
+}
+
+// ─── Typed Logging Helpers ───────────────────────────────────────────────────
+//
+// Each wrapper emits a well-known action Symbol so callers can filter by
+// category with `query_audit_logs` without having to construct the Symbol
+// themselves.
+
+/// Record an admin action (role grant, config change initiated by an admin).
+pub fn log_admin_action(
+    env: &Env,
+    admin: &Address,
+    details: BytesN<128>,
+) -> Result<AuditEntry, AuditLoggerError> {
+    log_audit_event(env, Some(admin), symbol_short!("admin_act"), details)
+}
+
+/// Record a critical contract operation (e.g. emergency pause, withdrawal).
+pub fn log_critical_operation(
+    env: &Env,
+    actor: Option<&Address>,
+    details: BytesN<128>,
+) -> Result<AuditEntry, AuditLoggerError> {
+    log_audit_event(env, actor, symbol_short!("crit_op"), details)
+}
+
+/// Record an access attempt (successful or failed authentication).
+pub fn log_access_attempt(
+    env: &Env,
+    actor: Option<&Address>,
+    details: BytesN<128>,
+) -> Result<AuditEntry, AuditLoggerError> {
+    log_audit_event(env, actor, symbol_short!("access"), details)
+}
+
+/// Record a configuration change.
+pub fn log_config_change(
+    env: &Env,
+    admin: &Address,
+    details: BytesN<128>,
+) -> Result<AuditEntry, AuditLoggerError> {
+    log_audit_event(env, Some(admin), symbol_short!("cfg_chg"), details)
+}
+
+/// Record a security event (anomaly detected, rate-limit trip, etc.).
+pub fn log_security_event(
+    env: &Env,
+    actor: Option<&Address>,
+    details: BytesN<128>,
+) -> Result<AuditEntry, AuditLoggerError> {
+    log_audit_event(env, actor, symbol_short!("sec_evt"), details)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

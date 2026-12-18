@@ -232,7 +232,11 @@ pub use reputation::{
 /// family of contract entry points (Issue #586).
 pub use access_control::AccessControlError;
 pub use analytics::{AnalyticsError, GlobalStats};
-pub use blueprint_factory::{Blueprint, BlueprintError, BlueprintRarity};
+pub use blueprint_factory::{
+    apply_blueprint_to_ship, batch_craft_blueprints, craft_blueprint, craft_blueprint_gated,
+    get_blueprint, get_craft_count, has_unlocked_rare, has_unlocked_uncommon, transfer_blueprint,
+    Blueprint, BlueprintError, BlueprintRarity, UNLOCK_RARE_THRESHOLD, UNLOCK_UNCOMMON_THRESHOLD,
+};
 pub use content_tools::{
     ContentMetadata, ContentToolsError, CreatedContent, MarketplaceListing, PurchaseResult,
     RevenueSplitConfig, VoteResult, CONTENT_TYPE_EVENT, CONTENT_TYPE_MISSION, CONTENT_TYPE_NEBULA,
@@ -353,8 +357,10 @@ pub use dynamic_pricing::{
     DEFAULT_SUPPLY_DEMAND_ADJ_BPS, MAX_HISTORY_ENTRIES, MAX_SMOOTHING_BPS, MAX_VOLATILITY_BAND_BPS,
 };
 pub use emergency_controls::{
-    emergency_withdraw, execute_unpause, get_admins, initialize_admins, is_paused, pause_contract,
-    require_not_paused, schedule_unpause, EmergencyError, UNPAUSE_DELAY,
+    admin_override_pause_state, emergency_withdraw, execute_unpause, get_admins,
+    get_failure_count, get_incident, get_incident_count, initialize_admins, is_paused,
+    log_incident, pause_contract, record_failure, require_not_paused, schedule_unpause,
+    set_circuit_breaker, CircuitBreakerConfig, EmergencyError, IncidentRecord, UNPAUSE_DELAY,
 };
 pub use gas_recovery::{
     get_refund_request, initialize_refund, process_refund_batch, request_refund,
@@ -391,10 +397,11 @@ pub use anomaly_classifier::{
     AnomalyError, ClassificationRecord,
 };
 pub use audit_logger::{
-    get_audit_count, get_audit_retention, get_retained_audit_count, log_audit_event,
-    oldest_audit_id, prune_audit_logs, query_audit_logs, set_audit_retention, AuditEntry,
-    AuditLoggerError, RetentionPolicy, DEFAULT_AUDIT_RETENTION_SECS, DEFAULT_MAX_AUDIT_ENTRIES,
-    MAX_QUERY_LIMIT,
+    generate_audit_report, get_audit_count, get_audit_retention, get_retained_audit_count,
+    log_access_attempt, log_admin_action, log_audit_event, log_config_change,
+    log_critical_operation, log_security_event, oldest_audit_id, prune_audit_logs,
+    query_audit_logs, set_audit_retention, AuditEntry, AuditLoggerError, AuditReport,
+    RetentionPolicy, DEFAULT_AUDIT_RETENTION_SECS, DEFAULT_MAX_AUDIT_ENTRIES, MAX_QUERY_LIMIT,
 };
 pub use energy_manager::{
     apply_passive_regen, consume_energy, get_energy_balance, get_regen_rate, recharge_energy,
@@ -448,6 +455,12 @@ pub use alliance_manager::{
     join_alliance, kick_member, leave_alliance, propose_relation, set_member_role,
     transfer_leadership, Alliance, AllianceBenefits, AllianceError, AllianceObjective,
     AllianceRole, DiplomaticStatus, MembershipRecord, MAX_MEMBERS_PER_ALLIANCE, MAX_MEMBER_CAP,
+};
+pub use clan_wars::{
+    check_victory_conditions, claim_territory, declare_war, declare_war_full,
+    distribute_war_rewards, get_territory, get_war, get_war_count, record_battle_result,
+    resolve_battle, resolve_battle_with, transfer_territory, BattleStrategy, Territory,
+    WarDeclaration, WarRecord, WarStatus,
 };
 pub use guild_economy::{
     claim_quest_reward_share, create_treasury_proposal, execute_proposal, get_guild_tax_rate,

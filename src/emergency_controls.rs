@@ -233,3 +233,212 @@ pub fn get_admins(env: &Env) -> Vec<Address> {
         .get(&EmergencyKey::Admins)
         .unwrap_or_else(|| Vec::new(env))
 }
+
+// ─── Circuit Breaker ─────────────────────────────────────────────────────────
+
+/// A configurable circuit-breaker threshold that auto-pauses the contract once
+/// a failure counter exceeds the configured limit.
+#[derive(Clone, Debug, PartialEq)]
+#[contracttype]
+pub struct CircuitBreakerConfig {
+    /// How many failures are tolerated before the circuit trips.
+    pub failure_threshold: u32,
+    /// Window in seconds over which failures are counted.
+    pub window_secs: u64,
+}
+
+#[derive(Clone)]
+#[contracttype]
+pub enum CircuitBreakerKey {
+    Config,
+    /// Rolling failure count inside the current window.
+    FailureCount,
+    /// Start of the current counting window.
+    WindowStart,
+}
+
+/// Configure the circuit breaker. Admin-only.
+pub fn set_circuit_breaker(
+    env: &Env,
+    admin: &Address,
+    config: &CircuitBreakerConfig,
+) -> Result<(), EmergencyError> {
+    admin.require_auth();
+    require_admin(env, admin)?;
+
+    env.storage()
+        .instance()
+        .set(&CircuitBreakerKey::Config, config);
+
+    Ok(())
+}
+
+/// Record one failure event. If the rolling count exceeds the configured
+/// threshold the contract is paused automatically.
+///
+/// Returns `true` when the circuit tripped on this call.
+pub fn record_failure(env: &Env) -> bool {
+    let Some(config) = env
+        .storage()
+        .instance()
+        .get::<_, CircuitBreakerConfig>(&CircuitBreakerKey::Config)
+    else {
+        return false;
+    };
+
+    let now = env.ledger().timestamp();
+    let window_start: u64 = env
+        .storage()
+        .instance()
+        .get(&CircuitBreakerKey::WindowStart)
+        .unwrap_or(now);
+
+    // Reset count when the window has elapsed.
+    let count: u32 = if now.saturating_sub(window_start) >= config.window_secs {
+        env.storage()
+            .instance()
+            .set(&CircuitBreakerKey::WindowStart, &now);
+        0
+    } else {
+        env.storage()
+            .instance()
+            .get(&CircuitBreakerKey::FailureCount)
+            .unwrap_or(0)
+    };
+
+    let next = count.saturating_add(1);
+    env.storage()
+        .instance()
+        .set(&CircuitBreakerKey::FailureCount, &next);
+
+    if next >= config.failure_threshold {
+        env.storage()
+            .instance()
+            .set(&EmergencyKey::EmergencyPaused, &true);
+        env.events().publish(
+            (symbol_short!("ctrl"), symbol_short!("cb_trip")),
+            (next, env.ledger().timestamp()),
+        );
+        return true;
+    }
+
+    false
+}
+
+/// Returns the current failure count in the active window.
+pub fn get_failure_count(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&CircuitBreakerKey::FailureCount)
+        .unwrap_or(0)
+}
+
+// ─── Admin Override ───────────────────────────────────────────────────────────
+
+/// Immediately overrides the pause state without the normal time-delay
+/// requirement. Intended for high-severity incidents where waiting for the
+/// standard `schedule_unpause` / `execute_unpause` cycle is not acceptable.
+///
+/// Admin-only. Emits an `AdminOverride` event.
+pub fn admin_override_pause_state(
+    env: &Env,
+    admin: &Address,
+    pause: bool,
+) -> Result<(), EmergencyError> {
+    admin.require_auth();
+    require_admin(env, admin)?;
+
+    env.storage()
+        .instance()
+        .set(&EmergencyKey::EmergencyPaused, &pause);
+
+    // Clear any pending unpause schedule when force-pausing.
+    if pause {
+        env.storage().instance().remove(&EmergencyKey::UnpauseAt);
+    }
+
+    env.events().publish(
+        (symbol_short!("ctrl"), symbol_short!("override")),
+        (admin.clone(), pause, env.ledger().timestamp()),
+    );
+
+    Ok(())
+}
+
+// ─── Incident Response ────────────────────────────────────────────────────────
+
+/// A lightweight incident record stored on-chain for auditability.
+#[derive(Clone, Debug, PartialEq)]
+#[contracttype]
+pub struct IncidentRecord {
+    pub id: u32,
+    pub reporter: Address,
+    pub severity: u32,
+    pub timestamp: u64,
+    /// Short description tag (up to 9 chars as a Symbol).
+    pub tag: Symbol,
+}
+
+#[derive(Clone)]
+#[contracttype]
+pub enum IncidentKey {
+    /// Auto-increment counter.
+    Count,
+    /// Individual incident keyed by ID.
+    Record(u32),
+}
+
+/// Log an incident record on-chain. Admin-only.
+///
+/// `severity` is a caller-defined 1–5 scale (1 = low, 5 = critical).
+/// Returns the new incident ID.
+pub fn log_incident(
+    env: &Env,
+    admin: &Address,
+    severity: u32,
+    tag: Symbol,
+) -> Result<u32, EmergencyError> {
+    admin.require_auth();
+    require_admin(env, admin)?;
+
+    let id: u32 = env
+        .storage()
+        .instance()
+        .get(&IncidentKey::Count)
+        .unwrap_or(0);
+
+    let record = IncidentRecord {
+        id,
+        reporter: admin.clone(),
+        severity,
+        timestamp: env.ledger().timestamp(),
+        tag: tag.clone(),
+    };
+
+    env.storage()
+        .instance()
+        .set(&IncidentKey::Record(id), &record);
+    env.storage()
+        .instance()
+        .set(&IncidentKey::Count, &(id + 1));
+
+    env.events().publish(
+        (symbol_short!("ctrl"), symbol_short!("incident")),
+        (id, severity, tag, env.ledger().timestamp()),
+    );
+
+    Ok(id)
+}
+
+/// Retrieve an incident record by ID.
+pub fn get_incident(env: &Env, id: u32) -> Option<IncidentRecord> {
+    env.storage().instance().get(&IncidentKey::Record(id))
+}
+
+/// Total number of incidents logged.
+pub fn get_incident_count(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&IncidentKey::Count)
+        .unwrap_or(0)
+}
