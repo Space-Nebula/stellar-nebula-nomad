@@ -1,0 +1,28 @@
+# Example Terraform variables for Stellar Nebula Nomad Mainnet Production (#721)
+# Copy to `terraform.tfvars` (gitignored) or inject secrets via TF_VAR_* environment variables.
+
+aws_region = "us-east-1"
+
+vpc_id = "vpc-00000000000000000"
+
+subnet_ids = [
+  "subnet-00000000000000001",
+  "subnet-00000000000000002",
+]
+
+allowed_cidr_blocks = [
+  "10.0.0.0/16",
+]
+
+# Inject via `export TF_VAR_db_password=...` from AWS Secrets Manager; never commit real credentials.
+db_password = "CHANGE_ME_VIA_SECRETS_MANAGER"
+
+cdn_aliases = [
+  "app.nebula-nomad.io",
+]
+
+# ACM certificate MUST be issued in us-east-1 for CloudFront.
+cdn_acm_certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
+
+# Optional CLOUDFRONT-scoped WAFv2 Web ACL ARN.
+cdn_waf_acl_arn = ""

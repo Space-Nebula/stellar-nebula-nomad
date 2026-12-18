@@ -30,6 +30,7 @@ export * from './feedback/ConfirmDialog';
 
 // Admin / safety components
 export * from './AntiCheatReviewDashboard';
+export * from './FeatureFlagDashboard';
 // Seasonal content components
 export * from './SeasonalDashboard';
 // Guild cooperation

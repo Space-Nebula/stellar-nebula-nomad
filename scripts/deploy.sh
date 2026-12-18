@@ -28,8 +28,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 WASM_PATH="target/wasm32v1-none/release/stellar_nebula_nomad.wasm"
+OPT_WASM_PATH="target/wasm32v1-none/release/stellar_nebula_nomad.optimized.wasm"
+MAX_WASM_BYTES=65536
 DEPLOY_LOG=".deploy-${NETWORK}.log"
 ARTIFACTS_DIR="deployment/artifacts/${NETWORK}"
+
+if [ "$NETWORK" = "mainnet" ] && [ "${CONFIRM_MAINNET:-}" != "YES" ]; then
+    echo "ERROR: Mainnet deployment requires explicit confirmation." >&2
+    echo "Run ./scripts/mainnet-preflight.sh first, then re-run with CONFIRM_MAINNET=YES." >&2
+    exit 1
+fi
 
 command -v stellar >/dev/null 2>&1 || {
     echo "stellar CLI not found. Install with: cargo install --locked stellar-cli"
@@ -42,21 +50,29 @@ echo "==> Building WASM for $NETWORK (identity: $IDENTITY)"
 stellar contract build
 
 echo "==> Optimizing WASM"
-stellar contract optimize --wasm "$WASM_PATH"
+stellar contract optimize --wasm "$WASM_PATH" --wasm-out "$OPT_WASM_PATH"
+DEPLOY_WASM="$OPT_WASM_PATH"
 
-HASH=$(sha256sum "$WASM_PATH" | awk '{print $1}')
+WASM_SIZE=$(wc -c < "$DEPLOY_WASM" | tr -d ' ')
+echo "Optimized WASM size: ${WASM_SIZE} bytes (limit: ${MAX_WASM_BYTES} bytes)"
+if [ "$WASM_SIZE" -gt "$MAX_WASM_BYTES" ]; then
+    echo "ERROR: Optimized WASM (${WASM_SIZE} bytes) exceeds 64 KB limit." >&2
+    exit 1
+fi
+
+HASH=$(sha256sum "$DEPLOY_WASM" | awk '{print $1}')
 echo "WASM SHA256: $HASH"
 
 echo "==> Deploying to network: $NETWORK"
 CONTRACT_ID=$(stellar contract deploy \
-    --wasm "$WASM_PATH" \
+    --wasm "$DEPLOY_WASM" \
     --source-account "$IDENTITY" \
     --network "$NETWORK" \
     --output json 2>/dev/null | jq -r '.contract_id // .')
 
 if [ -z "$CONTRACT_ID" ]; then
     CONTRACT_ID=$(stellar contract deploy \
-        --wasm "$WASM_PATH" \
+        --wasm "$DEPLOY_WASM" \
         --source-account "$IDENTITY" \
         --network "$NETWORK" 2>/dev/null)
 fi
@@ -68,7 +84,7 @@ echo "$TIMESTAMP | $CONTRACT_ID | $HASH | $IDENTITY" >> "$DEPLOY_LOG"
 
 echo "$CONTRACT_ID" > "${ARTIFACTS_DIR}/latest-id.txt"
 echo "$HASH" > "${ARTIFACTS_DIR}/latest-hash.txt"
-cp "$WASM_PATH" "${ARTIFACTS_DIR}/stellar_nebula_nomad-${CONTRACT_ID:0:8}.wasm"
+cp "$DEPLOY_WASM" "${ARTIFACTS_DIR}/stellar_nebula_nomad-${CONTRACT_ID:0:8}.wasm"
 
 if [ -n "$ALIAS" ]; then
     mkdir -p "deployment/aliases"

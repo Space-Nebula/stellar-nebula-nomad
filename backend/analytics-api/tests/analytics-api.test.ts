@@ -47,4 +47,19 @@ describe('Analytics API', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.text).toContain('Date,FuelPrice,OrePrice,CrystalPrice');
   });
+
+  test('rejects removed hardcoded test backdoor token', async () => {
+    const res = await request(app)
+      .get('/api/analytics/overview')
+      .set('Authorization', 'Bearer admin-test-token');
+    expect(res.status).toBe(403);
+  });
+
+  test('sanitizes untrusted section query parameter in Content-Disposition header', async () => {
+    const res = await request(app)
+      .get('/api/analytics/export-csv?section=economic%22;evil=1')
+      .set('x-admin-key', adminSecret);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="analytics_overview.csv"');
+  });
 });
