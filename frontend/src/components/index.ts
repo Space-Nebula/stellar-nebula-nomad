@@ -60,3 +60,10 @@ export * from './onboarding/WelcomeModal';
 export * from './onboarding/TutorialWalkthrough';
 export * from './onboarding/FirstActionsChecklist';
 export * from './onboarding/CompletionRewardBanner';
+
+// Admin panel components
+export * from './admin/UserManagementPanel';
+export * from './admin/ModerationQueuePanel';
+export * from './admin/ConfigManagementPanel';
+export * from './admin/SystemControlsPanel';
+export * from './admin/EmergencyControlsPanel';
