@@ -378,7 +378,15 @@ pub use metadata_resolver::{
     MAX_METADATA_BATCH, MAX_METADATA_PAYLOAD_BYTES, MAX_NAME_LEN, MAX_URI_BYTES,
 };
 pub use randomness_oracle::{
-    get_entropy_pool, request_random_seed, verify_and_fallback, OracleError,
+    add_oracle_contributor, commit_entropy, compute_commitment, consume_randomness_nonce,
+    derive_range, derive_unbiased_u64, finalize_entropy_round, get_audit_count, get_audit_entry,
+    get_entropy_pool, get_entropy_round, get_fallback_seed, get_oracle_config,
+    get_oracle_contributors, init_randomness_oracle, remove_oracle_contributor,
+    request_random_seed, reveal_entropy, roll_bps, select_weighted_index, start_entropy_round,
+    verify_and_fallback, verify_commitment, verify_round_fairness, EntropyRound, OracleCommitment,
+    OracleError, OracleReveal, RandomnessAuditEntry, RngOracleConfig, RoundStatus, BPS_DENOMINATOR,
+    DEFAULT_COMMIT_WINDOW_SECS, DEFAULT_QUORUM, DEFAULT_REVEAL_WINDOW_SECS, MAX_ENTROPY_POOL_SIZE,
+    MAX_ORACLE_CONTRIBUTORS, MAX_WINDOW_SECS,
 };
 pub use recycling_crafter::{
     craft_new_item, get_recipe, initialize_recycling, recycle_resource, CraftingResult, Recipe,
@@ -1265,6 +1273,149 @@ impl NebulaNomadContract {
     /// Get the current entropy pool.
     pub fn get_entropy_pool(env: Env) -> Vec<BytesN<32>> {
         randomness_oracle::get_entropy_pool(&env)
+    }
+
+    /// Initialize the multi-source commit-reveal randomness oracle.
+    pub fn init_randomness_oracle(
+        env: Env,
+        admin: Address,
+        contributors: Vec<Address>,
+        quorum: u32,
+        commit_window_secs: u64,
+        reveal_window_secs: u64,
+    ) -> Result<(), OracleError> {
+        randomness_oracle::init_randomness_oracle(
+            &env,
+            &admin,
+            contributors,
+            quorum,
+            commit_window_secs,
+            reveal_window_secs,
+        )
+    }
+
+    /// Add an authorized oracle contributor. Admin-only.
+    pub fn add_oracle_contributor(
+        env: Env,
+        admin: Address,
+        contributor: Address,
+    ) -> Result<(), OracleError> {
+        randomness_oracle::add_oracle_contributor(&env, &admin, &contributor)
+    }
+
+    /// Remove an authorized oracle contributor. Admin-only.
+    pub fn remove_oracle_contributor(
+        env: Env,
+        admin: Address,
+        contributor: Address,
+    ) -> Result<(), OracleError> {
+        randomness_oracle::remove_oracle_contributor(&env, &admin, &contributor)
+    }
+
+    /// Return the registered randomness oracle contributors.
+    pub fn get_oracle_contributors(env: Env) -> Vec<Address> {
+        randomness_oracle::get_oracle_contributors(&env)
+    }
+
+    /// Return the active randomness oracle configuration.
+    pub fn get_oracle_config(env: Env) -> Result<RngOracleConfig, OracleError> {
+        randomness_oracle::get_oracle_config(&env)
+    }
+
+    /// Start a new commit-reveal entropy round.
+    pub fn start_entropy_round(
+        env: Env,
+        requester: Address,
+        purpose: Symbol,
+    ) -> Result<u64, OracleError> {
+        randomness_oracle::start_entropy_round(&env, &requester, purpose)
+    }
+
+    /// Submit a sealed entropy commitment for an active round.
+    pub fn commit_entropy(
+        env: Env,
+        contributor: Address,
+        round_id: u64,
+        commitment: BytesN<32>,
+    ) -> Result<(), OracleError> {
+        randomness_oracle::commit_entropy(&env, &contributor, round_id, commitment)
+    }
+
+    /// Reveal the secret and salt matching a prior commitment.
+    pub fn reveal_entropy(
+        env: Env,
+        contributor: Address,
+        round_id: u64,
+        secret: BytesN<32>,
+        salt: BytesN<32>,
+    ) -> Result<(), OracleError> {
+        randomness_oracle::reveal_entropy(&env, &contributor, round_id, secret, salt)
+    }
+
+    /// Finalize a commit-reveal entropy round and record its audit entry.
+    pub fn finalize_entropy_round(env: Env, round_id: u64) -> Result<BytesN<32>, OracleError> {
+        randomness_oracle::finalize_entropy_round(&env, round_id)
+    }
+
+    /// Query an entropy round's state.
+    pub fn get_entropy_round(env: Env, round_id: u64) -> Result<EntropyRound, OracleError> {
+        randomness_oracle::get_entropy_round(&env, round_id)
+    }
+
+    /// Derive a replay-protected seed for `(seed, domain, nonce)`.
+    pub fn consume_randomness_nonce(
+        env: Env,
+        seed: BytesN<32>,
+        domain: Symbol,
+        nonce: u64,
+    ) -> Result<BytesN<32>, OracleError> {
+        randomness_oracle::consume_randomness_nonce(&env, &seed, domain, nonce)
+    }
+
+    /// Derive a uniformly distributed value in `[min, max_inclusive]`.
+    pub fn derive_random_range(
+        env: Env,
+        seed: BytesN<32>,
+        salt: u64,
+        min: u64,
+        max_inclusive: u64,
+    ) -> Result<u64, OracleError> {
+        randomness_oracle::derive_range(&env, &seed, salt, min, max_inclusive)
+    }
+
+    /// Evaluate an unbiased basis-points probability roll (`0..=10_000`).
+    pub fn roll_random_bps(
+        env: Env,
+        seed: BytesN<32>,
+        salt: u64,
+        chance_bps: u32,
+    ) -> Result<bool, OracleError> {
+        randomness_oracle::roll_bps(&env, &seed, salt, chance_bps)
+    }
+
+    /// Select a weighted table index without modulo bias.
+    pub fn select_weighted_random(
+        env: Env,
+        seed: BytesN<32>,
+        salt: u64,
+        weights: Vec<u32>,
+    ) -> Result<u32, OracleError> {
+        randomness_oracle::select_weighted_index(&env, &seed, salt, &weights)
+    }
+
+    /// Retrieve a persisted randomness audit trail entry by 1-based ID.
+    pub fn get_randomness_audit_entry(env: Env, audit_id: u64) -> Option<RandomnessAuditEntry> {
+        randomness_oracle::get_audit_entry(&env, audit_id)
+    }
+
+    /// Return the total number of persisted randomness audit entries.
+    pub fn get_randomness_audit_count(env: Env) -> u64 {
+        randomness_oracle::get_audit_count(&env)
+    }
+
+    /// Verify quorum and commitment-reveal integrity for a finalized round.
+    pub fn verify_round_fairness(env: Env, round_id: u64) -> Result<bool, OracleError> {
+        randomness_oracle::verify_round_fairness(&env, round_id)
     }
 
     // ─── Player Profile ───────────────────────────────────────────────────────
