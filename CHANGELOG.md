@@ -30,6 +30,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TournamentError::InsufficientFunds` replaces a misleading
   `RegistrationClosed` for unaffordable entry fees.
 
+### Added
+
+- **Runtime configuration (#736):** `config_updater` is now compiled and wired
+  to `cfg_*` entry points. It adds an admin-controlled parameter allowlist,
+  value/settings validation, stale-approval clearing, previous-value rollback,
+  a bounded audit trail and authenticated apply. Documented in
+  `docs/CONFIG_UPDATER.md`.
+- **Difficulty scaling (#737):** reward multiplier balancing, bounded adaptive
+  anomaly adjustment toward a 70% win rate, and per-level outcome metrics with
+  `diff_*` entry points. Documented in `docs/DIFFICULTY_SCALING.md`.
+- **Loot drops (#738):** `loot_system` is now compiled and wired to `loot_*`
+  entry points, adding five rarity tiers, registered special items, pity, and
+  duplicate-to-token protection on top of the provably-fair boxes. Documented
+  in `docs/LOOT_SYSTEM.md`.
+- **Exploration heatmap (#740):** immutable snapshots, ranked discovery
+  opportunities, flattened grid export, visit events and an interactive
+  frontend heatmap component. Documented in `docs/EXPLORATION_HEATMAP.md`.
+
 ### Fixed
 
 - **Storage key collisions (#609):** 24 colliding `(variant, payload)` key

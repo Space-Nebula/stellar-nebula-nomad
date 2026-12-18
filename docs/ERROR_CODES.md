@@ -310,7 +310,7 @@ a runnable version.
 | [`cache_ttl_manager`](#cache-ttl-manager-cachettlerror) | `CacheTtlError` | 5 | 1–5 | ✅ | ✅ |
 | [`clan_wars`](#clan-wars-warerror) | `WarError` | 11 | 1–11 | ⚠️ not built |  |
 | [`composability_examples`](#composability-examples-composabilityerror) | `ComposabilityError` | 9 | 1–9 | ✅ | ✅ |
-| [`config_updater`](#config-updater-configerror) | `ConfigError` | 9 | 1–9 | ⚠️ not built |  |
+| [`config_updater`](#config-updater-configerror) | `ConfigError` | 14 | 1–14 | ✅ | ✅ |
 | [`constellation_mapper`](#constellation-mapper-constellationerror) | `ConstellationError` | 4 | 1–4 | ✅ | ✅ |
 | [`content_tools`](#content-tools-contenttoolserror) | `ContentToolsError` | 10 | 1–10 | ✅ | ✅ |
 | [`contract_versioning`](#contract-versioning-versioningerror) | `VersioningError` | 5 | 1–5 | ✅ | ✅ |
@@ -332,7 +332,7 @@ a runnable version.
 | [`escrow_trader`](#escrow-trader-escrowerror) | `EscrowError` | 8 | 1–8 | ✅ | ✅ |
 | [`event_framework`](#event-framework-eventframeworkerror) | `EventFrameworkError` | 3 | 1–3 | ⚠️ not built |  |
 | [`event_scheduler`](#event-scheduler-eventerror) | `EventError` | 24 | 1–24 | ✅ | ✅ |
-| [`exploration_heatmap`](#exploration-heatmap-heatmaperror) | `HeatmapError` | 1 | 1–1 | ✅ | ✅ |
+| [`exploration_heatmap`](#exploration-heatmap-heatmaperror) | `HeatmapError` | 3 | 1–3 | ✅ | ✅ |
 | [`fleet_manager`](#fleet-manager-fleeterror) | `FleetError` | 7 | 1–7 | ⚠️ not built |  |
 | [`fractional_resources`](#fractional-resources-fractionalerror) | `FractionalError` | 12 | 1–12 | ✅ | ✅ |
 | [`fraud_detection`](#fraud-detection-frauderror) | `FraudError` | 1 | 1–1 | ✅ | ✅ |
@@ -346,7 +346,7 @@ a runnable version.
 | [`indexer_callbacks`](#indexer-callbacks-indexererror) | `IndexerError` | 3 | 1–3 | ✅ | ✅ |
 | [`input_validation`](#input-validation-validationerror) | `ValidationError` | 5 | 80–84 | ✅ | ✅ |
 | [`leaderboards`](#leaderboards-leaderboarderror) | `LeaderboardError` | 8 | 1–8 | ✅ | ✅ |
-| [`loot_system`](#loot-system-looterror) | `LootError` | 9 | 1–9 | ⚠️ not built |  |
+| [`loot_system`](#loot-system-looterror) | `LootError` | 11 | 1–11 | ✅ | ✅ |
 | [`market_oracle`](#market-oracle-oracleerror) | `OracleError` | 8 | 1–8 | ✅ | ✅ |
 | [`metadata_resolver`](#metadata-resolver-metadataerror) | `MetadataError` | 5 | 1–5 | ✅ | ✅ |
 | [`metrics_exporter`](#metrics-exporter-metricserror) | `MetricsError` | 3 | 1–3 | ✅ | ✅ |
@@ -732,7 +732,7 @@ Source: [`src/composability_examples.rs`](../src/composability_examples.rs) · I
 <a id="config-updater-configerror"></a>
 ### `config_updater` — `ConfigError`
 
-Source: [`src/config_updater.rs`](../src/config_updater.rs) · Codes 19–34 were added in Issue #587; see `docs/TOURNAMENT_GUIDE.md`.
+Source: [`src/config_updater.rs`](../src/config_updater.rs) · Implements `StandardContractError`. See `docs/CONFIG_UPDATER.md`.
 
 | Code | Variant | Meaning | Category | How to handle |
 |-----:|---------|---------|----------|---------------|
@@ -745,6 +745,11 @@ Source: [`src/config_updater.rs`](../src/config_updater.rs) · Codes 19–34 wer
 | 7 | `BatchTooLarge` | Batch exceeds MAX_BATCH_PARAMS | ResourceLimit | Reduce the amount or batch size, top up balances or pools, or wait for the limit window to reset. |
 | 8 | `NoPendingUpdate` | No pending update for this param | NotFound | Check the ID/key. Create or register the entity first, or refresh cached client state. |
 | 9 | `AlreadyApproved` | Signer has already approved this param update | Conflict | The action already happened. Treat it as idempotent: re-query state instead of retrying. |
+| 10 | `InvalidDelay` | Time lock exceeds the 30-day maximum | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
+| 11 | `InvalidApprovals` | `min_approvals` is zero | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
+| 12 | `ParamNotAllowed` | Param is not on the admin-managed allowlist | Validation | Ask the admin to allowlist the parameter, or use an existing allowed name. |
+| 13 | `InvalidValue` | Config value is all zero bytes | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
+| 14 | `NoPreviousValue` | No previous live value exists to restore | NotFound | Check the ID/key. Create or register the entity first, or refresh cached client state. |
 
 <a id="constellation-mapper-constellationerror"></a>
 ### `constellation_mapper` — `ConstellationError`
@@ -1055,6 +1060,8 @@ Source: [`src/exploration_heatmap.rs`](../src/exploration_heatmap.rs) · Impleme
 | Code | Variant | Meaning | Category | How to handle |
 |-----:|---------|---------|----------|---------------|
 | 1 | `OutOfBounds` | Coordinates fall outside the exploration grid. | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
+| 2 | `SnapshotNotFound` | Snapshot id is not registered. | NotFound | Check the ID/key. Create or register the entity first, or refresh cached client state. |
+| 3 | `InvalidLimit` | Result limit is zero. | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
 
 <a id="fleet-manager-fleeterror"></a>
 ### `fleet_manager` — `FleetError`
@@ -1248,7 +1255,7 @@ Source: [`src/leaderboards.rs`](../src/leaderboards.rs) · Implements `StandardC
 <a id="loot-system-looterror"></a>
 ### `loot_system` — `LootError`
 
-Source: [`src/loot_system.rs`](../src/loot_system.rs) · Codes 19–34 were added in Issue #587; see `docs/TOURNAMENT_GUIDE.md`.
+Source: [`src/loot_system.rs`](../src/loot_system.rs) · Implements `StandardContractError`. See `docs/LOOT_SYSTEM.md`.
 
 | Code | Variant | Meaning | Category | How to handle |
 |-----:|---------|---------|----------|---------------|
@@ -1261,6 +1268,8 @@ Source: [`src/loot_system.rs`](../src/loot_system.rs) · Codes 19–34 were adde
 | 7 | `AlreadyRevealed` | This request was already revealed. | Conflict | The action already happened. Treat it as idempotent: re-query state instead of retrying. |
 | 8 | `SeedMismatch` | The revealed seed doesn't hash to the value committed at open time. | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
 | 9 | `NotRequestOwner` | Caller doesn't own this open request. | Authorization | The caller does not hold the required relationship, opt-in or eligibility. Sign with the right account or complete the prerequisite (opt in, verify profile, solve the CAPTCHA, buy premium). |
+| 10 | `ItemNotFound` | Special item id is not registered. | NotFound | Check the ID/key. Create or register the entity first, or refresh cached client state. |
+| 11 | `InvalidPityConfig` | Invalid pity configuration. | Validation | Fix the arguments: check ranges, non-zero values, lengths and IDs before sending. |
 
 <a id="market-oracle-oracleerror"></a>
 ### `market_oracle` — `OracleError`

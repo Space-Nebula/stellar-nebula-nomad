@@ -1,15 +1,38 @@
-//! Timelocked contract configuration changes.
+//! Timelocked contract configuration changes (#736).
 //!
-use soroban_sdk::{contracterror, contracttype, symbol_short, Address, BytesN, Env, Symbol, Vec};
+//! The updater combines five safeguards for runtime configuration:
+//!
+//! 1. **Runtime updates** — `update_config` / `batch_update_config` propose new
+//!    values without restarting or redeploying the contract.
+//! 2. **Validation** — a param allowlist (when enabled by the admin), a
+//!    non-zero value check, and validated updater settings prevent bad config
+//!    from ever becoming live.
+//! 3. **Rollback** — `rollback_config` cancels a pending proposal and
+//!    `rollback_config_value` restores the previous live value from history.
+//! 4. **Audit logging** — every state transition appends a bounded on-chain
+//!    `ConfigAudit` record in addition to its event.
+//! 5. **Access control** — only the admin may manage signers, the allowlist or
+//!    roll back; only registered signers may approve; applying requires an
+//!    authenticated admin/signer through `apply_config_update_authorized`.
+//!
+use soroban_sdk::{
+    contracterror, contracttype, symbol_short, Address, Bytes, BytesN, Env, Symbol, Vec,
+};
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 /// Seconds a proposed config change must wait before it can be applied.
 pub const CONFIG_DELAY_SECONDS: u64 = 3600; // 1 hour default
-/// Maximum parameters accepted in a single batch-update call.
+/// Maximum params accepted in a single batch-update call.
 pub const MAX_BATCH_PARAMS: u32 = 5;
 /// Minimum number of signer approvals required to apply a change.
 pub const DEFAULT_MIN_APPROVALS: u32 = 2;
+/// Upper bound for an admin-configured time lock (30 days).
+pub const MAX_CONFIG_DELAY_SECONDS: u64 = 2_592_000;
+/// Number of previous live values retained per parameter for rollback.
+pub const MAX_CONFIG_HISTORY: u32 = 20;
+/// Number of audit records retained on-chain.
+pub const MAX_CONFIG_AUDIT_ENTRIES: u32 = 100;
 
 // ─── Errors ───────────────────────────────────────────────────────────────────
 
@@ -32,6 +55,16 @@ pub enum ConfigError {
     NoPendingUpdate    = 8,
     /// Signer has already approved this param update
     AlreadyApproved    = 9,
+    /// Time lock exceeds MAX_CONFIG_DELAY_SECONDS
+    InvalidDelay       = 10,
+    /// min_approvals is zero
+    InvalidApprovals   = 11,
+    /// Param is not on the admin-managed allowlist
+    ParamNotAllowed    = 12,
+    /// Config value is empty (all zero bytes)
+    InvalidValue       = 13,
+    /// No previous live value exists to restore
+    NoPreviousValue    = 14,
 }
 
 impl crate::error_standard::StandardContractError for ConfigError {
@@ -93,6 +126,18 @@ pub struct UpdaterConfig {
     pub min_approvals: u32,
 }
 
+/// Append-only audit record for a configuration state transition.
+#[derive(Clone, Debug)]
+#[contracttype]
+pub struct ConfigAudit {
+    pub id: u64,
+    pub actor: Address,
+    /// Short action code, e.g. `propose`, `approve`, `apply`, `rollback`.
+    pub action: Symbol,
+    pub param: Symbol,
+    pub timestamp: u64,
+}
+
 /// Storage keys.
 #[derive(Clone)]
 #[contracttype]
@@ -107,6 +152,22 @@ pub enum ConfigKey {
     Pending(Symbol),
     /// Per-(param, signer) approval flag
     Approval(Symbol, Address),
+    /// Unique signer list, used to clear stale approvals on re-proposal.
+    CfgSignerList,
+    /// Params with a live proposal, so signer changes can revoke their flags.
+    CfgPendingParams,
+    /// Whether the admin has enabled strict parameter validation.
+    CfgAllowlistEnabled,
+    /// Per-parameter allowlist flag.
+    CfgAllowedParam(Symbol),
+    /// All allowlisted params, for enumeration by clients.
+    CfgAllowedParams,
+    /// Previous live values for a parameter (newest last), used by rollback.
+    CfgLiveHistory(Symbol),
+    /// Bounded append-only audit trail.
+    CfgAuditLog,
+    /// Monotonic audit record id.
+    CfgAuditCounter,
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
@@ -125,10 +186,149 @@ fn is_signer(env: &Env, addr: &Address) -> bool {
         .unwrap_or(false)
 }
 
-// Param validation uses an open allowlist in this implementation.
-// Production deployments should store an explicit allowlist in persistent
-// storage and check it inside update_config.  Governance can gate new params
-// via the existing proposal / approval flow.
+/// Whether strict parameter validation has been switched on by the admin.
+///
+/// Deployments that predate the allowlist keep the historical open behaviour
+/// until the admin calls `enable_param_allowlist` for the first time.
+fn allowlist_enabled(env: &Env) -> bool {
+    env.storage()
+        .persistent()
+        .get::<ConfigKey, bool>(&ConfigKey::CfgAllowlistEnabled)
+        .unwrap_or(false)
+}
+
+fn param_allowed(env: &Env, param: &Symbol) -> bool {
+    env.storage()
+        .persistent()
+        .get::<ConfigKey, bool>(&ConfigKey::CfgAllowedParam(param.clone()))
+        .unwrap_or(false)
+}
+
+fn list_signers(env: &Env) -> Vec<Address> {
+    env.storage()
+        .persistent()
+        .get::<ConfigKey, Vec<Address>>(&ConfigKey::CfgSignerList)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+fn remove_signer_from_list(env: &Env, signer: &Address) {
+    let signers = list_signers(env);
+    let mut remaining = Vec::new(env);
+    for existing in signers.iter() {
+        if existing != signer.clone() {
+            remaining.push_back(existing);
+        }
+    }
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgSignerList, &remaining);
+}
+
+fn pending_params(env: &Env) -> Vec<Symbol> {
+    env.storage()
+        .persistent()
+        .get::<ConfigKey, Vec<Symbol>>(&ConfigKey::CfgPendingParams)
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+fn add_pending_param(env: &Env, param: &Symbol) {
+    let mut params = pending_params(env);
+    for existing in params.iter() {
+        if existing == param.clone() {
+            return;
+        }
+    }
+    params.push_back(param.clone());
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgPendingParams, &params);
+}
+
+fn remove_pending_param(env: &Env, param: &Symbol) {
+    let params = pending_params(env);
+    let mut remaining = Vec::new(env);
+    for existing in params.iter() {
+        if existing != param.clone() {
+            remaining.push_back(existing);
+        }
+    }
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgPendingParams, &remaining);
+}
+
+/// Revoke all approval flags held by one signer. Called when that signer is
+/// added or removed so no stale flag can be reused after a role change.
+fn clear_signer_approvals(env: &Env, signer: &Address) {
+    for param in pending_params(env).iter() {
+        env.storage()
+            .persistent()
+            .remove(&ConfigKey::Approval(param, signer.clone()));
+    }
+}
+
+/// Revoke every approval recorded for `param`. Called when a proposal is
+/// replaced or applied so approvals from an older cycle cannot carry over.
+fn clear_approvals(env: &Env, param: &Symbol) {
+    for signer in list_signers(env).iter() {
+        env.storage()
+            .persistent()
+            .remove(&ConfigKey::Approval(param.clone(), signer));
+    }
+}
+
+/// Reject all-zero config payloads: they are almost always a sign of an
+/// encoding mistake and would silently disable the parameter.
+fn validate_value(value: &BytesN<64>) -> Result<(), ConfigError> {
+    let bytes: Bytes = value.clone().into();
+    for i in 0..bytes.len() {
+        if bytes.get(i).unwrap_or(0) != 0 {
+            return Ok(());
+        }
+    }
+    Err(ConfigError::InvalidValue)
+}
+
+fn validate_param(env: &Env, param: &Symbol) -> Result<(), ConfigError> {
+    if allowlist_enabled(env) && !param_allowed(env, param) {
+        return Err(ConfigError::ParamNotAllowed);
+    }
+    Ok(())
+}
+
+/// Append a bounded audit record. Storage is capped so a long-lived contract
+/// cannot grow without limit; events remain the complete, indexable history.
+fn append_audit(env: &Env, actor: &Address, action: Symbol, param: Symbol) -> u64 {
+    let counter: u64 = env
+        .storage()
+        .persistent()
+        .get(&ConfigKey::CfgAuditCounter)
+        .unwrap_or(0);
+    let id = counter.saturating_add(1);
+    let entry = ConfigAudit {
+        id,
+        actor: actor.clone(),
+        action,
+        param,
+        timestamp: env.ledger().timestamp(),
+    };
+    let mut log: Vec<ConfigAudit> = env
+        .storage()
+        .persistent()
+        .get(&ConfigKey::CfgAuditLog)
+        .unwrap_or_else(|| Vec::new(env));
+    log.push_back(entry);
+    while log.len() > MAX_CONFIG_AUDIT_ENTRIES {
+        let _ = log.pop_front();
+    }
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgAuditLog, &log);
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgAuditCounter, &id);
+    id
+}
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -149,6 +349,12 @@ pub fn initialize_config(
     if env.storage().instance().has(&ConfigKey::Meta) {
         return Err(ConfigError::AlreadyInitialized);
     }
+    if delay_seconds > MAX_CONFIG_DELAY_SECONDS {
+        return Err(ConfigError::InvalidDelay);
+    }
+    if min_approvals == 0 {
+        return Err(ConfigError::InvalidApprovals);
+    }
     admin.require_auth();
     let cfg = UpdaterConfig {
         admin: admin.clone(),
@@ -162,6 +368,10 @@ pub fn initialize_config(
             .persistent()
             .set(&ConfigKey::Signer(s), &true);
     }
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgSignerList, &signers);
+    append_audit(env, admin, symbol_short!("cfginit"), Symbol::new(env, "init"));
     Ok(())
 }
 
@@ -172,9 +382,21 @@ pub fn add_signer(env: &Env, admin: &Address, signer: &Address) -> Result<(), Co
         return Err(ConfigError::Unauthorized);
     }
     admin.require_auth();
+    clear_signer_approvals(env, signer);
     env.storage()
         .persistent()
         .set(&ConfigKey::Signer(signer.clone()), &true);
+    let mut signers = list_signers(env);
+    signers.push_back(signer.clone());
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgSignerList, &signers);
+    append_audit(
+        env,
+        admin,
+        symbol_short!("signer"),
+        Symbol::new(env, "signer"),
+    );
     Ok(())
 }
 
@@ -185,10 +407,92 @@ pub fn remove_signer(env: &Env, admin: &Address, signer: &Address) -> Result<(),
         return Err(ConfigError::Unauthorized);
     }
     admin.require_auth();
+    clear_signer_approvals(env, signer);
     env.storage()
         .persistent()
         .remove(&ConfigKey::Signer(signer.clone()));
+    remove_signer_from_list(env, signer);
+    append_audit(
+        env,
+        admin,
+        symbol_short!("unsigner"),
+        Symbol::new(env, "signer"),
+    );
     Ok(())
+}
+
+/// Turn on strict parameter validation. Once enabled, only params explicitly
+/// allowlisted through `set_allowed_param` can be proposed. Admin only.
+pub fn enable_param_allowlist(env: &Env, admin: &Address) -> Result<(), ConfigError> {
+    let cfg = require_meta(env)?;
+    if &cfg.admin != admin {
+        return Err(ConfigError::Unauthorized);
+    }
+    admin.require_auth();
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgAllowlistEnabled, &true);
+    append_audit(
+        env,
+        admin,
+        symbol_short!("allowlst"),
+        Symbol::new(env, "allowlist"),
+    );
+    Ok(())
+}
+
+/// Add or remove a parameter from the validation allowlist. Admin only.
+pub fn set_allowed_param(
+    env: &Env,
+    admin: &Address,
+    param: Symbol,
+    allowed: bool,
+) -> Result<(), ConfigError> {
+    let cfg = require_meta(env)?;
+    if &cfg.admin != admin {
+        return Err(ConfigError::Unauthorized);
+    }
+    admin.require_auth();
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::CfgAllowedParam(param.clone()), &allowed);
+    if allowed && !allowlist_enabled(env) {
+        // Adding the first entry also switches validation on; otherwise an
+        // operator could populate the list and still accept unknown params.
+        env.storage()
+            .persistent()
+            .set(&ConfigKey::CfgAllowlistEnabled, &true);
+    }
+    if allowed {
+        let mut params: Vec<Symbol> = env
+            .storage()
+            .persistent()
+            .get(&ConfigKey::CfgAllowedParams)
+            .unwrap_or_else(|| Vec::new(env));
+        let mut present = false;
+        for existing in params.iter() {
+            if existing == param {
+                present = true;
+                break;
+            }
+        }
+        if !present {
+            params.push_back(param.clone());
+            env.storage()
+                .persistent()
+                .set(&ConfigKey::CfgAllowedParams, &params);
+        }
+    }
+    append_audit(env, admin, symbol_short!("param"), param);
+    Ok(())
+}
+
+/// Return the parameters currently on the allowlist.
+pub fn get_allowed_params(env: &Env) -> Vec<Symbol> {
+    env.storage()
+        .persistent()
+        .get(&ConfigKey::CfgAllowedParams)
+        .unwrap_or_else(|| Vec::new(env))
 }
 
 /// Propose a config change.  The caller must be the admin or a registered signer.
@@ -211,9 +515,15 @@ pub fn update_config(
         return Err(ConfigError::Unauthorized);
     }
     caller.require_auth();
+    validate_param(env, &param)?;
+    validate_value(&value)?;
+
+    // A replacement proposal starts a fresh approval cycle: old approval
+    // flags must not be reused for a different value.
+    clear_approvals(env, &param);
 
     let now = env.ledger().timestamp();
-    let apply_after = now + cfg.delay_seconds;
+    let apply_after = now.saturating_add(cfg.delay_seconds);
 
     let pending = PendingConfig {
         param: param.clone(),
@@ -225,7 +535,9 @@ pub fn update_config(
     env.storage()
         .persistent()
         .set(&ConfigKey::Pending(param.clone()), &pending);
+    add_pending_param(env, &param);
 
+    append_audit(env, caller, symbol_short!("propose"), param.clone());
     env.events().publish(
         (symbol_short!("cfg"), symbol_short!("proposed")),
         (caller.clone(), param.clone(), now, apply_after),
@@ -240,6 +552,7 @@ pub fn approve_config_update(
     signer: &Address,
     param: Symbol,
 ) -> Result<u32, ConfigError> {
+    require_meta(env)?;
     if !is_signer(env, signer) {
         return Err(ConfigError::Unauthorized);
     }
@@ -269,6 +582,7 @@ pub fn approve_config_update(
         .persistent()
         .set(&approval_key, &true);
 
+    append_audit(env, signer, symbol_short!("approve"), param.clone());
     env.events().publish(
         (symbol_short!("cfg"), symbol_short!("approved")),
         (signer.clone(), param, pending.approvals),
@@ -293,18 +607,50 @@ pub fn apply_config_update(env: &Env, param: Symbol) -> Result<LiveConfig, Confi
         .get(&ConfigKey::Pending(param.clone()))
         .ok_or(ConfigError::NoPendingUpdate)?;
 
-    if pending.approvals < cfg.min_approvals {
+    // Recount from the current signer list: a signer removed after approving
+    // must not leave a phantom approval behind.
+    let mut approvals = 0u32;
+    for signer in list_signers(env).iter() {
+        if env
+            .storage()
+            .persistent()
+            .get::<ConfigKey, bool>(&ConfigKey::Approval(param.clone(), signer))
+            .unwrap_or(false)
+        {
+            approvals = approvals.saturating_add(1);
+        }
+    }
+    if approvals < cfg.min_approvals {
         return Err(ConfigError::PendingApproval);
     }
     if env.ledger().timestamp() < pending.apply_after {
         return Err(ConfigError::TimeLockActive);
     }
 
+    // Preserve the outgoing value so an admin can roll a bad update back.
+    let history_key = ConfigKey::CfgLiveHistory(param.clone());
+    if let Some(previous) = env
+        .storage()
+        .persistent()
+        .get::<ConfigKey, LiveConfig>(&ConfigKey::Live(param.clone()))
+    {
+        let mut history: Vec<LiveConfig> = env
+            .storage()
+            .persistent()
+            .get(&history_key)
+            .unwrap_or_else(|| Vec::new(env));
+        history.push_back(previous);
+        while history.len() > MAX_CONFIG_HISTORY {
+            let _ = history.pop_front();
+        }
+        env.storage().persistent().set(&history_key, &history);
+    }
+
     let live = LiveConfig {
         param: param.clone(),
         value: pending.new_value,
         applied_at: env.ledger().timestamp(),
-        approvals: pending.approvals,
+        approvals,
     };
     env.storage()
         .persistent()
@@ -312,12 +658,30 @@ pub fn apply_config_update(env: &Env, param: Symbol) -> Result<LiveConfig, Confi
     env.storage()
         .persistent()
         .remove(&ConfigKey::Pending(param.clone()));
+    remove_pending_param(env, &param);
+    clear_approvals(env, &param);
 
+    append_audit(env, &cfg.admin, symbol_short!("apply"), param.clone());
     env.events().publish(
         (symbol_short!("cfg"), symbol_short!("applied")),
         (param, live.applied_at, live.approvals),
     );
     Ok(live)
+}
+
+/// Authenticated variant of [`apply_config_update`]. Use this from contract
+/// entry points so only the admin or a registered signer can finalise a change.
+pub fn apply_config_update_authorized(
+    env: &Env,
+    caller: &Address,
+    param: Symbol,
+) -> Result<LiveConfig, ConfigError> {
+    let cfg = require_meta(env)?;
+    if caller != &cfg.admin && !is_signer(env, caller) {
+        return Err(ConfigError::Unauthorized);
+    }
+    caller.require_auth();
+    apply_config_update(env, param)
 }
 
 /// Batch-propose up to `MAX_BATCH_PARAMS` config changes in a single call.
@@ -377,12 +741,88 @@ pub fn rollback_config(env: &Env, admin: &Address, param: Symbol) -> Result<(), 
     env.storage()
         .persistent()
         .remove(&ConfigKey::Pending(param.clone()));
+    remove_pending_param(env, &param);
+    clear_approvals(env, &param);
 
+    append_audit(env, admin, symbol_short!("cancel"), param.clone());
     env.events().publish(
         (symbol_short!("cfg"), symbol_short!("rolled")),
         (admin.clone(), param),
     );
     Ok(())
+}
+
+/// Restore the most recent previous live value for `param`. Admin only.
+///
+/// The current value is pushed onto the history before restoration, so a
+/// rollback can itself be rolled back. No time lock or approvals are required:
+/// this is an emergency recovery path and is fully audited.
+pub fn rollback_config_value(
+    env: &Env,
+    admin: &Address,
+    param: Symbol,
+) -> Result<LiveConfig, ConfigError> {
+    let cfg = require_meta(env)?;
+    if &cfg.admin != admin {
+        return Err(ConfigError::Unauthorized);
+    }
+    admin.require_auth();
+
+    let history_key = ConfigKey::CfgLiveHistory(param.clone());
+    let mut history: Vec<LiveConfig> = env
+        .storage()
+        .persistent()
+        .get(&history_key)
+        .ok_or(ConfigError::NoPreviousValue)?;
+    let previous = history.pop_back().ok_or(ConfigError::NoPreviousValue)?;
+    if let Some(current) = env
+        .storage()
+        .persistent()
+        .get::<ConfigKey, LiveConfig>(&ConfigKey::Live(param.clone()))
+    {
+        history.push_back(current);
+    }
+    env.storage().persistent().set(&history_key, &history);
+
+    let restored = LiveConfig {
+        param: param.clone(),
+        value: previous.value,
+        applied_at: env.ledger().timestamp(),
+        approvals: 0,
+    };
+    env.storage()
+        .persistent()
+        .set(&ConfigKey::Live(param.clone()), &restored);
+
+    append_audit(env, admin, symbol_short!("revert"), param.clone());
+    env.events().publish(
+        (symbol_short!("cfg"), symbol_short!("reverted")),
+        (admin.clone(), param, restored.applied_at),
+    );
+    Ok(restored)
+}
+
+/// Previous live values for `param`, oldest first.
+pub fn get_config_history(env: &Env, param: Symbol) -> Vec<LiveConfig> {
+    env.storage()
+        .persistent()
+        .get(&ConfigKey::CfgLiveHistory(param))
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+/// Most recent `limit` audit records, oldest first within the returned window.
+pub fn get_audit_log(env: &Env, limit: u32) -> Vec<ConfigAudit> {
+    let log: Vec<ConfigAudit> = env
+        .storage()
+        .persistent()
+        .get(&ConfigKey::CfgAuditLog)
+        .unwrap_or_else(|| Vec::new(env));
+    let skip = log.len().saturating_sub(limit);
+    let mut result = Vec::new(env);
+    for i in skip..log.len() {
+        result.push_back(log.get(i).unwrap());
+    }
+    result
 }
 
 pub fn get_updater_config(env: &Env) -> Option<UpdaterConfig> {

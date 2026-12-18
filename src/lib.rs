@@ -89,7 +89,14 @@ mod data_exporter;
 mod dex_integration;
 mod difficulty_curve;
 mod difficulty_scaler;
-pub use difficulty_scaler::{DifficultyError, DifficultyResult, RarityWeights};
+pub use difficulty_scaler::{
+    DifficultyError, DifficultyMetrics, DifficultyResult, RarityWeights,
+};
+/// Config-updater types (#736); use the `cfg_*` entry points to mutate them.
+pub use config_updater::{
+    ConfigAudit, ConfigError, ConfigUpdate, LiveConfig, PendingConfig, UpdaterConfig,
+    CONFIG_DELAY_SECONDS, DEFAULT_MIN_APPROVALS, MAX_BATCH_PARAMS,
+};
 pub mod dynamic_pricing;
 pub mod emergency_controls;
 pub mod event_framework;
@@ -122,15 +129,25 @@ mod yield_farming;
 
 mod bounty_board;
 mod contract_versioning;
+/// Provably-fair loot boxes with rarity tiers and duplicate protection (#738).
+mod loot_system;
+pub use loot_system::{
+    LootBoxType as BoxLootBoxType, LootEntry as BoxLootEntry, LootError as BoxLootError,
+    LootRarity as BoxLootRarity, LootResult as BoxLootResult, SpecialItem, SpecialRoll,
+    DEFAULT_PITY_THRESHOLD, DUPLICATE_REFUND_TOKENS,
+};
 mod gas_recovery;
 mod recycling_crafter;
 
 mod anomaly_classifier;
 mod audit_logger;
+/// Runtime configuration updates with validation, rollback and audit trail (#736).
+mod config_updater;
 mod energy_manager;
 mod environment_simulator;
 mod escrow_trader;
 mod exploration_heatmap;
+pub use exploration_heatmap::{CellHeat, HeatSnapshot, HeatmapError, HeatmapSummary};
 mod fractional_resources;
 mod fraud_detection;
 mod mission_generator;
@@ -4737,6 +4754,214 @@ impl NebulaNomadContract {
         reason: Symbol,
     ) -> Result<(), AntiCheatError> {
         anti_cheat::resolve_appeal(&env, &admin, appeal_id, approve, reason)
+    }
+
+    // ─── Runtime configuration (#736) ─────────────────────────────────────
+
+    /// Initialise the config updater (admin, signers, time lock, approvals).
+    pub fn cfg_initialize(
+        env: Env,
+        admin: Address,
+        signers: Vec<Address>,
+        delay_seconds: u64,
+        min_approvals: u32,
+    ) -> Result<(), ConfigError> {
+        config_updater::initialize_config(
+            &env,
+            &admin,
+            signers,
+            delay_seconds,
+            min_approvals,
+        )
+    }
+
+    /// Enable strict parameter validation and allowlist a parameter.
+    pub fn cfg_set_allowed_param(
+        env: Env,
+        admin: Address,
+        param: Symbol,
+        allowed: bool,
+    ) -> Result<(), ConfigError> {
+        config_updater::set_allowed_param(&env, &admin, param, allowed)
+    }
+
+    pub fn cfg_allowed_params(env: Env) -> Vec<Symbol> {
+        config_updater::get_allowed_params(&env)
+    }
+
+    /// Propose a new live value; becomes active only after approval + delay.
+    pub fn cfg_propose(
+        env: Env,
+        caller: Address,
+        param: Symbol,
+        value: BytesN<64>,
+    ) -> Result<(), ConfigError> {
+        config_updater::update_config(&env, &caller, param, value)
+    }
+
+    pub fn cfg_approve(
+        env: Env,
+        signer: Address,
+        param: Symbol,
+    ) -> Result<u32, ConfigError> {
+        config_updater::approve_config_update(&env, &signer, param)
+    }
+
+    /// Apply the approved, time-locked proposal (admin or signer only).
+    pub fn cfg_apply(
+        env: Env,
+        caller: Address,
+        param: Symbol,
+    ) -> Result<LiveConfig, ConfigError> {
+        config_updater::apply_config_update_authorized(&env, &caller, param)
+    }
+
+    /// Cancel a pending proposal (admin only).
+    pub fn cfg_cancel(env: Env, admin: Address, param: Symbol) -> Result<(), ConfigError> {
+        config_updater::rollback_config(&env, &admin, param)
+    }
+
+    /// Restore the previous live value (admin only).
+    pub fn cfg_rollback_value(
+        env: Env,
+        admin: Address,
+        param: Symbol,
+    ) -> Result<LiveConfig, ConfigError> {
+        config_updater::rollback_config_value(&env, &admin, param)
+    }
+
+    pub fn cfg_get_value(env: Env, param: Symbol) -> Option<BytesN<64>> {
+        config_updater::get_config_value(&env, param)
+    }
+
+    pub fn cfg_history(env: Env, param: Symbol) -> Vec<LiveConfig> {
+        config_updater::get_config_history(&env, param)
+    }
+
+    pub fn cfg_audit(env: Env, limit: u32) -> Vec<ConfigAudit> {
+        config_updater::get_audit_log(&env, limit)
+    }
+
+    // ─── Loot boxes and duplicate protection (#738) ──────────────────────
+
+    pub fn loot_set_admin(env: Env, admin: Address) -> Result<(), BoxLootError> {
+        loot_system::set_loot_admin(&env, &admin)
+    }
+
+    pub fn loot_create_box(
+        env: Env,
+        admin: Address,
+        name: String,
+        cost_loot_tokens: u64,
+        entries: Vec<BoxLootEntry>,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::create_box_type(&env, &admin, name, cost_loot_tokens, entries)
+    }
+
+    /// Grant earn-only loot tokens (admin/game-logic caller only).
+    pub fn loot_grant_tokens(
+        env: Env,
+        admin: Address,
+        player: Address,
+        amount: u64,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::grant_loot_tokens(&env, &admin, &player, amount)
+    }
+
+    /// Register a unique special item with a rarity tier.
+    pub fn loot_register_item(
+        env: Env,
+        admin: Address,
+        name: String,
+        rarity: BoxLootRarity,
+        resource_type: ResourceType,
+        amount: u64,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::register_special_item(&env, &admin, name, rarity, resource_type, amount)
+    }
+
+    /// Roll a special item from client-supplied entropy plus the pity counter.
+    pub fn loot_roll_special(
+        env: Env,
+        player: Address,
+        entropy: BytesN<32>,
+    ) -> Result<SpecialRoll, BoxLootError> {
+        loot_system::roll_special_item(&env, &player, entropy)
+    }
+
+    /// Take ownership of a special item; duplicates become loot tokens.
+    pub fn loot_claim_special(
+        env: Env,
+        player: Address,
+        item_id: u64,
+    ) -> Result<bool, BoxLootError> {
+        loot_system::claim_special_item(&env, &player, item_id)
+    }
+
+    pub fn loot_pity(env: Env, player: Address) -> u64 {
+        loot_system::get_pity_counter(&env, &player)
+    }
+
+    // ─── Exploration heatmap (#740) ───────────────────────────────────────
+
+    pub fn heat_record_visit(env: Env, x: u32, y: u32) -> Result<(), HeatmapError> {
+        exploration_heatmap::record_visit(&env, x, y)
+    }
+
+    pub fn heat_summary(env: Env) -> HeatmapSummary {
+        exploration_heatmap::summary(&env)
+    }
+
+    pub fn heat_top_cells(env: Env, top_n: u32) -> Vec<CellHeat> {
+        exploration_heatmap::top_popular_cells(&env, top_n)
+    }
+
+    pub fn heat_export_grid(env: Env) -> Vec<u64> {
+        exploration_heatmap::export_grid(&env)
+    }
+
+    pub fn heat_opportunities(env: Env, limit: u32) -> Result<Vec<CellHeat>, HeatmapError> {
+        exploration_heatmap::discovery_opportunities(&env, limit)
+    }
+
+    pub fn heat_snapshot(env: Env, label: Symbol) -> Result<u64, HeatmapError> {
+        exploration_heatmap::record_snapshot(&env, label)
+    }
+
+    pub fn heat_get_snapshot(env: Env, id: u64) -> Result<HeatSnapshot, HeatmapError> {
+        exploration_heatmap::get_snapshot(&env, id)
+    }
+
+    // ─── Difficulty metrics and rewards (#737) ───────────────────────────
+
+    pub fn diff_record_outcome(
+        env: Env,
+        player_level: u32,
+        won: bool,
+    ) -> Result<DifficultyMetrics, DifficultyError> {
+        difficulty_scaler::record_difficulty_outcome(&env, player_level, won)
+    }
+
+    pub fn diff_metrics(
+        env: Env,
+        player_level: u32,
+    ) -> Result<DifficultyMetrics, DifficultyError> {
+        difficulty_scaler::get_difficulty_metrics(&env, player_level)
+    }
+
+    pub fn diff_reward(
+        env: Env,
+        player_level: u32,
+        base_reward: u64,
+    ) -> Result<u64, DifficultyError> {
+        difficulty_scaler::calculate_reward(&env, player_level, base_reward)
+    }
+
+    pub fn diff_adaptive(
+        env: Env,
+        player_level: u32,
+    ) -> Result<DifficultyResult, DifficultyError> {
+        difficulty_scaler::calculate_adaptive_difficulty(&env, player_level)
     }
 }
 
