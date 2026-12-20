@@ -9,6 +9,8 @@ export interface ContractEvent {
   timestamp: number;
 }
 
+export type WalletProvider = 'freighter' | 'albedo' | 'xbull' | 'google' | 'twitter';
+
 export class StellarService {
   private network: NetworkType;
   private rpcUrl: string;
@@ -65,6 +67,35 @@ export class StellarService {
       throw new Error('Invalid Stellar public key format');
     }
     return { publicKey };
+  }
+
+  /**
+   * Normalize a wallet provider identifier from UI/deep-link inputs.
+   * Supports core wallets (Freighter/Albedo/xBull) and social login markers.
+   */
+  public normalizeWalletProvider(provider: string): WalletProvider | null {
+    const p = provider.trim().toLowerCase();
+    if (p === 'freighter' || p === 'albedo' || p === 'xbull' || p === 'google' || p === 'twitter') {
+      return p;
+    }
+    return null;
+  }
+
+  /**
+   * Build a unified wallet-connect payload for the web bridge / backend.
+   * The actual signing remains in wallet providers; this app never stores secrets.
+   */
+  public buildWalletConnectionRequest(provider: WalletProvider, publicKey?: string) {
+    return {
+      provider,
+      publicKey: publicKey ?? null,
+      network: this.network,
+      requestedAt: Date.now(),
+      capabilities: {
+        socialLogin: provider === 'google' || provider === 'twitter',
+        gasSponsorshipSupported: true,
+      },
+    };
   }
 }
 

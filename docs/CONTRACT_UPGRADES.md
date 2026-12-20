@@ -136,6 +136,20 @@ If an anomaly, state mismatch, or unexpected behavior occurs post-upgrade, execu
 
 ---
 
+
+
+## 7. On-Chain Versioning Runtime API (`src/contract_versioning.rs`)
+
+The `contract_versioning` module provides lightweight runtime helpers used by contract/admin flows:
+
+- `initialize_version` / `get_version` / `set_version` for version tracking.
+- `register_upgrade_path` / `get_upgrade_path` to define explicit upgrade paths.
+- `migrate_data` to record a migration (requires a registered path and batch size limit).
+- `rollback_migration` / `get_rollback_record` to record rollback state transitions.
+- `check_compatibility` / `set_min_compatible_version` for compatibility guards.
+- `set_auto_migrate` / `is_auto_migrate_enabled` for per-address opt-in.
+
+This module complements `migration_framework.rs` (snapshot/batch execution) with a simple version/compatibility registry.
 ## 6. Upgrade Types & When to Use Each
 
 ### 1. Parameter Changes Only

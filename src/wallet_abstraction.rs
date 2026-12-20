@@ -39,6 +39,12 @@ pub enum WalletKey {
     Multisig(Address),
     /// Multisig approval: (owner, operation_hash, approver) → bool.
     MultisigApproval(Address, BytesN<32>, Address),
+    /// Linked external wallet/provider metadata: (owner, provider) -> WalletLink.
+    LinkedWallet(Address, WalletProvider),
+    /// List of linked providers for a player.
+    LinkedWallets(Address),
+    /// Gas abstraction configuration for a player.
+    GasConfig(Address),
 }
 
 use soroban_sdk::BytesN;
@@ -54,6 +60,43 @@ pub struct WalletConfig {
     pub created_at: u64,
     /// Number of guardians required for social recovery.
     pub recovery_threshold: u32,
+}
+
+/// Supported external wallet providers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+#[repr(u32)]
+pub enum WalletProvider {
+    Freighter = 1,
+    Albedo = 2,
+    XBull = 3,
+    Google = 4,
+    Twitter = 5,
+}
+
+/// Linked external wallet/social login metadata.
+/// Note: secrets/private keys are never stored on-chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct WalletLink {
+    pub provider: WalletProvider,
+    pub address: Address,
+    /// Opaque external identifier (e.g. social subject or wallet account id hash).
+    pub external_id: Symbol,
+    pub linked_at: u64,
+    pub is_active: bool,
+}
+
+/// Gas abstraction configuration for a wallet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct GasAbstractionConfig {
+    /// Account allowed to sponsor gas for this wallet (if any).
+    pub sponsor: Option<Address>,
+    /// Max sponsored fee amount per operation (stroops/units as defined by integrator).
+    pub max_fee_per_op: u64,
+    pub enabled: bool,
+    pub updated_at: u64,
 }
 
 /// A time-limited, scoped session key.
@@ -126,6 +169,12 @@ pub enum WalletError {
     AlreadyApproved = 13,
     /// Session key limit reached.
     SessionKeyLimitReached = 14,
+    /// Linked wallet/provider not found.
+    LinkedWalletNotFound = 15,
+    /// Gas abstraction is not enabled for this wallet.
+    GasAbstractionNotEnabled = 16,
+    /// Requested sponsored fee exceeds configured limit.
+    GasSponsorshipLimitExceeded = 17,
 }
 
 impl crate::error_standard::StandardContractError for WalletError {
@@ -566,6 +615,199 @@ pub fn check_multisig(
 
     Ok(())
 }
+
+/// Link an external wallet provider (Freighter/Albedo/xBull) to a smart wallet.
+/// This records metadata only; private keys are never stored on-chain.
+pub fn link_wallet_provider(
+    env: &Env,
+    owner: Address,
+    provider: WalletProvider,
+    provider_address: Address,
+    external_id: Symbol,
+) -> Result<WalletLink, WalletError> {
+    owner.require_auth();
+    let _config = get_wallet(env, owner.clone())?;
+
+    let link = WalletLink {
+        provider: provider.clone(),
+        address: provider_address,
+        external_id,
+        linked_at: env.ledger().timestamp(),
+        is_active: true,
+    };
+
+    env.storage()
+        .persistent()
+        .set(&WalletKey::LinkedWallet(owner.clone(), provider.clone()), &link);
+
+    let mut providers: Vec<WalletProvider> = env
+        .storage()
+        .persistent()
+        .get(&WalletKey::LinkedWallets(owner.clone()))
+        .unwrap_or_else(|| Vec::new(env));
+    // Avoid duplicates.
+    let mut exists = false;
+    for i in 0..providers.len() {
+        if providers.get(i).unwrap() == provider {
+            exists = true;
+            break;
+        }
+    }
+    if !exists {
+        providers.push_back(provider.clone());
+    }
+    env.storage()
+        .persistent()
+        .set(&WalletKey::LinkedWallets(owner.clone()), &providers);
+
+    env.events().publish(
+        (symbol_short!("wallet"), symbol_short!("linked")),
+        (owner, provider),
+    );
+    Ok(link)
+}
+
+/// Unlink an external wallet provider/social login from a smart wallet.
+pub fn unlink_wallet_provider(
+    env: &Env,
+    owner: Address,
+    provider: WalletProvider,
+) -> Result<(), WalletError> {
+    owner.require_auth();
+    let key = WalletKey::LinkedWallet(owner.clone(), provider.clone());
+    if !env.storage().persistent().has(&key) {
+        return Err(WalletError::LinkedWalletNotFound);
+    }
+    env.storage().persistent().remove(&key);
+
+    let providers: Vec<WalletProvider> = env
+        .storage()
+        .persistent()
+        .get(&WalletKey::LinkedWallets(owner.clone()))
+        .unwrap_or_else(|| Vec::new(env));
+    let mut filtered: Vec<WalletProvider> = Vec::new(env);
+    for i in 0..providers.len() {
+        let p = providers.get(i).unwrap();
+        if p != provider {
+            filtered.push_back(p);
+        }
+    }
+    env.storage()
+        .persistent()
+        .set(&WalletKey::LinkedWallets(owner.clone()), &filtered);
+
+    env.events().publish(
+        (symbol_short!("wallet"), symbol_short!("unlinked")),
+        (owner, provider),
+    );
+    Ok(())
+}
+
+/// Link a social login (Google/Twitter) as a recovery/login provider.
+/// The external_id should be a hashed/stable identifier supplied by the backend verifier.
+pub fn link_social_login(
+    env: &Env,
+    owner: Address,
+    provider: WalletProvider,
+    external_id: Symbol,
+) -> Result<WalletLink, WalletError> {
+    match provider {
+        WalletProvider::Google | WalletProvider::Twitter => {
+            // Social logins do not have on-chain signing addresses; use owner as anchor.
+            link_wallet_provider(env, owner.clone(), provider, owner, external_id)
+        }
+        _ => link_wallet_provider(env, owner, provider, owner, external_id),
+    }
+}
+
+/// List linked providers for a wallet.
+pub fn get_linked_wallets(env: &Env, owner: Address) -> Vec<WalletProvider> {
+    env.storage()
+        .persistent()
+        .get(&WalletKey::LinkedWallets(owner))
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+/// Configure gas abstraction/sponsorship settings for a wallet.
+pub fn configure_gas_abstraction(
+    env: &Env,
+    owner: Address,
+    sponsor: Option<Address>,
+    max_fee_per_op: u64,
+    enabled: bool,
+) -> Result<GasAbstractionConfig, WalletError> {
+    owner.require_auth();
+    let _config = get_wallet(env, owner.clone())?;
+
+    let gas = GasAbstractionConfig {
+        sponsor,
+        max_fee_per_op,
+        enabled,
+        updated_at: env.ledger().timestamp(),
+    };
+    env.storage()
+        .persistent()
+        .set(&WalletKey::GasConfig(owner.clone()), &gas);
+    env.events().publish(
+        (symbol_short!("wallet"), symbol_short!("gas_cfg")),
+        (owner, enabled),
+    );
+    Ok(gas)
+}
+
+/// Read gas abstraction config for a wallet.
+pub fn get_gas_abstraction(env: &Env, owner: Address) -> Option<GasAbstractionConfig> {
+    env.storage().persistent().get(&WalletKey::GasConfig(owner))
+}
+
+/// Validate that a sponsored operation is allowed under configured limits.
+pub fn authorize_sponsored_action(
+    env: &Env,
+    owner: &Address,
+    sponsor: &Address,
+    requested_fee: u64,
+) -> Result<(), WalletError> {
+    let cfg: GasAbstractionConfig = env
+        .storage()
+        .persistent()
+        .get(&WalletKey::GasConfig(owner.clone()))
+        .ok_or(WalletError::GasAbstractionNotEnabled)?;
+
+    if !cfg.enabled {
+        return Err(WalletError::GasAbstractionNotEnabled);
+    }
+    match cfg.sponsor {
+        Some(ref s) if s == sponsor => {}
+        _ => return Err(WalletError::NotASigner),
+    }
+    if requested_fee > cfg.max_fee_per_op {
+        return Err(WalletError::GasSponsorshipLimitExceeded);
+    }
+    Ok(())
+}
+
+/// Rotate wallet ownership key after recovery/migration. Keeps wallet config active.
+pub fn rotate_owner_key(
+    env: &Env,
+    owner: Address,
+    new_owner: Address,
+) -> Result<WalletConfig, WalletError> {
+    owner.require_auth();
+    let mut config = get_wallet(env, owner.clone())?;
+    // Move config to the new owner key.
+    env.storage().persistent().remove(&WalletKey::WalletConfig(owner.clone()));
+    config.owner = new_owner.clone();
+    env.storage()
+        .persistent()
+        .set(&WalletKey::WalletConfig(new_owner.clone()), &config);
+
+    env.events().publish(
+        (symbol_short!("wallet"), symbol_short!("rotated")),
+        (owner, new_owner),
+    );
+    Ok(config)
+}
+
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
