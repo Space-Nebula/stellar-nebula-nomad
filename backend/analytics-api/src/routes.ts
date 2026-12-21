@@ -41,11 +41,21 @@ export const createAnalyticsRouter = (collector: MetricsCollector): Router => {
     res.json(data);
   });
 
+  const ALLOWED_CSV_SECTIONS = new Set([
+    'overview',
+    'economic',
+    'user',
+    'game',
+    'social',
+    'system',
+  ]);
+
   router.get('/export-csv', (req: AuthenticatedRequest, res: Response) => {
-    const section = (req.query.section as string) || 'overview';
+    const rawSection = typeof req.query.section === 'string' ? req.query.section.trim() : 'overview';
+    const section = ALLOWED_CSV_SECTIONS.has(rawSection) ? rawSection : 'overview';
     const csvData = collector.generateCsv(section);
     res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename=analytics_${section}.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename="analytics_${section}.csv"`);
     res.send(csvData);
   });
 

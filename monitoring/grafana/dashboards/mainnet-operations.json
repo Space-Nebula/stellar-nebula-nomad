@@ -1,0 +1,128 @@
+{
+  "uid": "nebula-mainnet-ops",
+  "title": "Stellar Nebula Nomad — Mainnet Launch & Operations",
+  "description": "Production Mainnet SLO dashboard for contract health, transaction error budget, RPC latency, gas consumption, and backup freshness (#721).",
+  "tags": ["stellar", "soroban", "mainnet", "slo"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Mainnet Contract Health",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "nebula_contract_health_status",
+          "legendFormat": "Contract Health"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Contract Error Rate (5m, Halt > 2%)",
+      "type": "gauge",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "expr": "rate(nebula_contract_errors_total[5m]) / clamp_min(rate(nebula_contract_invocations_total[5m]), 0.001)",
+          "legendFormat": "Error Ratio"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Soroban Tx Success vs Failure Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "expr": "rate(soroban_tx_success_total[5m])",
+          "legendFormat": "Tx Success / s"
+        },
+        {
+          "expr": "rate(soroban_tx_failure_total[5m])",
+          "legendFormat": "Tx Failure / s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Horizon RPC Latency (p50 / p95 / p99)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, rate(horizon_request_duration_seconds_bucket[5m]))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(horizon_request_duration_seconds_bucket[5m]))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, rate(horizon_request_duration_seconds_bucket[5m]))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Contract CPU Instructions (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(nebula_contract_gas_instructions_bucket[10m]))",
+          "legendFormat": "p95 Instructions"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Last Verified Backup Age (Hours)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "(time() - backup_last_success_timestamp) / 3600",
+          "legendFormat": "Hours Since Backup"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Active Mainnet Users",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "expr": "soroban_active_users",
+          "legendFormat": "Active Users"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Host Memory & Disk Headroom",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "expr": "1 - (node_memory_MemAvailable_bytes / clamp_min(node_memory_MemTotal_bytes, 1))",
+          "legendFormat": "Memory Used Ratio"
+        },
+        {
+          "expr": "1 - (node_filesystem_avail_bytes / clamp_min(node_filesystem_size_bytes, 1))",
+          "legendFormat": "Disk Used Ratio"
+        }
+      ]
+    }
+  ]
+}
