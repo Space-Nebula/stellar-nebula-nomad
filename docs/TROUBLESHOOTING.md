@@ -124,10 +124,35 @@ fn test_with_cleanup() {
 
 **Solution**:
 ```rust
-// In tests, mock rate limiter or adjust limits
+// In tests, mock auths and advance ledger timestamps between bursts
 let env = Env::default();
-env.mock_all_signatures();  // Helps with auth mocking
+env.mock_all_auths();
 ```
+
+### "FAILED: collision / bare generic name" from `scripts/check_storage_keys.py`
+
+**Cause**: Two `#[contracttype]` storage key enums in `src/` share a variant name with the same payload signature, or a variant uses a bare generic name (`Admin`, `Config`, `Counter`, `State`, etc.).
+
+**Solution**:
+1. Prefix every variant with its module name (e.g. `MetaCache(u64)`, `RngConfig`).
+2. Keep variant names ≤ 32 characters (Soroban `Symbol` limit).
+3. Re-run `python3 scripts/check_storage_keys.py --strict` and `cargo test --locked --test security_storage_keys`. See [STORAGE_KEY_CONVENTIONS.md](STORAGE_KEY_CONVENTIONS.md).
+
+### "WASM exceeds 64 KB limit (65536 bytes)"
+
+**Cause**: Release WASM artifact grew past Soroban's 64 KB deployment threshold enforced by CI.
+
+**Solution**:
+1. Build with `CARGO_INCREMENTAL=0 stellar contract build --verbose` and optimize with `stellar contract optimize`.
+2. Avoid verbose panic messages, redundant format strings, or unnecessary monomorphized helpers.
+3. Verify locally with `python3 scripts/check-wasm-sizes.py` (see [WASM_SIZE_OPTIMIZATION.md](WASM_SIZE_OPTIMIZATION.md)).
+
+### "error: missing documentation for ..." in Rustdoc CI
+
+**Cause**: CI runs `RUSTDOCFLAGS="-D missing_docs" cargo doc --all --no-deps --document-private-items=false --locked`.
+
+**Solution**:
+Add `///` doc comments to every new public module, struct, enum, variant, field, constant, and function.
 
 ---
 
@@ -196,6 +221,23 @@ for i in 0..layout.anomalies.len() {
     let anomaly = NebulaGen::query_anomaly(&env, ship_id, i)?;
 }
 ```
+
+### "error: MetadataError::InvalidCID / InvalidUri / IntegrityMismatch"
+
+**Cause**: Metadata CID does not match valid CIDv0 (`Qm...`, 46 base58 chars) or CIDv1 (`b...`, ≥ 50 base32 chars), gateway prefix is invalid, or payload SHA-256 does not match the registered `content_hash`.
+
+**Solution**:
+- Verify URI format with `parse_metadata_uri` (supports raw CID, `ipfs://`, `/ipfs/`, and `https://<host>/ipfs/<cid>`).
+- Re-compute the canonical payload SHA-256 and confirm pin availability via `./scripts/pin_metadata.sh verify <cid> <sha256>`. See [METADATA_RESOLVER.md](METADATA_RESOLVER.md).
+
+### "error: OracleError::CommitmentMismatch / WindowClosed / QuorumNotMet / ReplayDetected"
+
+**Cause**: A randomness oracle reveal did not match the committed `SHA-256` hash, arrived outside the commit/reveal ledger timestamp window, lacked quorum reveals, or reused a consumed `(seed, domain, nonce)` tuple.
+
+**Solution**:
+- Ensure contributors compute commitments with `compute_commitment(env, round_id, contributor, secret, salt)`.
+- Check `get_entropy_round(env, round_id)` for `commit_deadline` and `reveal_deadline`.
+- Use a unique monotonic `nonce` per call to `consume_randomness_nonce`. See [RANDOMNESS_ORACLE.md](RANDOMNESS_ORACLE.md).
 
 ---
 
@@ -335,12 +377,10 @@ rustc --version
 cargo --version
 soroban --version
 
-# Verify setup
-cargo check --locked
-cargo test --locked -- --nocapture
-cargo clippy -- -D warnings
-cargo fmt --check
-
-# Generate documentation
-cargo doc --no-deps --open
+# Verify setup (CI parity)
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features --locked -- -D warnings
+python3 scripts/check_storage_keys.py --strict
+cargo test --all --locked
+RUSTDOCFLAGS="-D missing_docs" cargo doc --all --no-deps --document-private-items=false --locked
 ```
