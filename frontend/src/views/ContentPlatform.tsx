@@ -1,10 +1,6 @@
 import React from 'react';
+import { CommunityHub, CommunityHubProps } from './CommunityHub';
 
-export const ContentPlatform: React.FC = () => {
-  return (
-    <div>
-      <h1>Community Content Platform</h1>
-      <p>Share guides, strategies, and fan content.</p>
-    </div>
-  );
+export const ContentPlatform: React.FC<CommunityHubProps> = (props) => {
+  return <CommunityHub initialTab="content" {...props} />;
 };
