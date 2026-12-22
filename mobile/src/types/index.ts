@@ -27,6 +27,7 @@ export type SettingsStackParamList = {
 export interface StellarAccount {
   publicKey: string;
   encryptedSecret?: string;
+  provider?: 'freighter' | 'albedo' | 'xbull' | 'google' | 'twitter';
 }
 
 export interface AppState {

@@ -336,7 +336,7 @@ pub use resource_minter::{
     resource_type_to_symbol, total_minted, AssetId, MinterError, MinterKey, ResourceKey,
     ResourceMinterContract, ResourceRecord, ResourceType,
 };
-pub use session_manager::{Session, SessionError};
+pub use session_manager::{Session, SessionError, SessionState};
 pub use ship_abilities::{
     get_abilities_for_type, get_ability_states, init_combat_abilities, is_ability_ready,
     tick_cooldowns, use_ability, Ability, AbilityEffect, AbilityKey, AbilityState,
@@ -357,9 +357,10 @@ pub use bounty_board::{
     DEFAULT_BOUNTY_EXPIRY, MAX_ACTIVE_BOUNTIES,
 };
 pub use contract_versioning::{
-    check_compatibility, get_migration_record, get_version, initialize_version,
-    is_auto_migrate_enabled, migrate_data, set_auto_migrate, MigrationRecord, VersioningError,
-    CURRENT_VERSION, MIGRATION_BATCH_SIZE,
+    check_compatibility, get_migration_record, get_rollback_record, get_upgrade_path, get_version,
+    initialize_version, is_auto_migrate_enabled, migrate_data, register_upgrade_path,
+    rollback_migration, set_auto_migrate, set_min_compatible_version, set_version, MigrationRecord,
+    RollbackRecord, UpgradePath, VersioningError,
 };
 pub use dex_integration::{
     buy_offer, cancel_listing, get_open_offers, harvest_and_list, list_at_market, list_resource,
@@ -1389,6 +1390,56 @@ impl NebulaNomadContract {
     /// Retrieve session data by ID.
     pub fn get_session(env: Env, session_id: u64) -> Result<Session, SessionError> {
         session_manager::get_session(&env, session_id)
+    }
+
+    /// Start a session bound to a device identifier (multi-device tracking).
+    pub fn start_session_with_device(
+        env: Env,
+        owner: Address,
+        ship_id: u64,
+        device_id: Symbol,
+    ) -> Result<u64, SessionError> {
+        session_manager::start_session_with_device(&env, owner, ship_id, device_id)
+    }
+
+    /// Refresh session TTL/token window.
+    pub fn refresh_session(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        device_id: Symbol,
+    ) -> Result<Session, SessionError> {
+        session_manager::refresh_session(&env, owner, session_id, device_id)
+    }
+
+    /// Persist an opaque session state marker for cross-device resume.
+    pub fn persist_session_state(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        state_ref: Symbol,
+    ) -> Result<(), SessionError> {
+        session_manager::persist_session_state(&env, owner, session_id, state_ref)
+    }
+
+    /// Read persisted session state marker.
+    pub fn get_session_state(env: Env, session_id: u64) -> Option<SessionState> {
+        session_manager::get_session_state(&env, session_id)
+    }
+
+    /// List active session IDs for a player.
+    pub fn list_player_sessions(env: Env, owner: Address) -> Vec<u64> {
+        session_manager::list_player_sessions(&env, owner)
+    }
+
+    /// Touch/heartbeat a session.
+    pub fn touch_session(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        device_id: Symbol,
+    ) -> Result<(), SessionError> {
+        session_manager::touch_session(&env, owner, session_id, device_id)
     }
 
     // ─── Blueprint Factory ────────────────────────────────────────────────

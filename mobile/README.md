@@ -51,3 +51,16 @@ Run the test suite using Jest:
 ```bash
 npm test
 ```
+
+## Status (partial)
+
+This folder contains the Expo/React Native shell and bridge foundations.
+
+- Wallet integration: provider selection UI (Freighter/Albedo/xBull) + social login placeholders (Google/Twitter) in `src/screens/WalletScreen.tsx`; WalletConnect/deeplink bridge in `src/wallet-connect-bridge.ts` and `src/deep-links.ts`.
+- Offline mode foundation: connectivity monitor in `src/offline-status.ts` and status surfaced in `App.tsx`.
+- Push notifications: native push wiring requires platform credentials/dependencies and is tracked for follow-up (not added in this PR to avoid dependency changes).
+
+## App store / release notes
+
+- Configure EAS credentials and platform-specific identifiers before submission.
+- Validate WalletConnect deep links (`wc`, universal links) and wallet callbacks on physical devices.
