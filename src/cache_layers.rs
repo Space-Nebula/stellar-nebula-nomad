@@ -40,13 +40,7 @@ pub fn cache_layer_value(
     key: soroban_sdk::Symbol,
     value: soroban_sdk::Bytes,
 ) -> Result<(), CacheTtlError> {
-    cache_with_ttl(
-        env,
-        layer_namespace(layer),
-        key,
-        value,
-        layer_ttl(layer),
-    )
+    cache_with_ttl(env, layer_namespace(layer), key, value, layer_ttl(layer))
 }
 
 pub fn get_layer_value(

@@ -3,9 +3,11 @@
 //! including CPU costs, memory usage, and batch efficiency ratios.
 
 use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{symbol_short, Address, Bytes, BytesN, Env, String, Vec};
-use stellar_nebula_nomad::{NebulaNomadContract, NebulaNomadContractClient};
+use soroban_sdk::{
+    symbol_short, Address, Bytes, BytesN, Env, String as SorobanString, Vec as SorobanVec,
+};
 use std::collections::HashMap;
+use stellar_nebula_nomad::{NebulaNomadContract, NebulaNomadContractClient};
 
 #[derive(Clone, Debug)]
 struct PerformanceMetric {
@@ -36,10 +38,14 @@ impl MetricsCollector {
         println!("╚═══════════════════════════════════════════════════════════════╝\n");
 
         let mut sorted: Vec<_> = self.metrics.values().collect();
-        sorted.sort_by(|a, b| b.cpu_cost.cmp(&a.cpu_cost));
+        sorted.sort_by_key(|metric| std::cmp::Reverse(metric.cpu_cost));
 
         for metric in sorted {
-            let cpu_percent = (metric.cpu_cost as f64 / metric.cpu_limit as f64) * 100.0;
+            let cpu_percent = metric
+                .cpu_cost
+                .saturating_mul(100)
+                .checked_div(metric.cpu_limit)
+                .unwrap_or(0);
             let status = if metric.cpu_cost <= metric.cpu_limit {
                 "✓ PASS"
             } else {
@@ -48,7 +54,7 @@ impl MetricsCollector {
 
             println!(
                 "{:<35} {:>10} {:>10} {:>12}% [{}]",
-                metric.name, metric.cpu_cost, metric.memory_cost, cpu_percent as u64, status
+                metric.name, metric.cpu_cost, metric.memory_cost, cpu_percent, status
             );
         }
 
@@ -59,9 +65,7 @@ impl MetricsCollector {
     }
 
     fn verify_all_pass(&self) -> bool {
-        self.metrics
-            .values()
-            .all(|m| m.cpu_cost <= m.cpu_limit)
+        self.metrics.values().all(|m| m.cpu_cost <= m.cpu_limit)
     }
 }
 
@@ -88,6 +92,7 @@ fn measure<F: FnOnce()>(env: &Env, op: F) -> (u64, u64) {
     (budget.cpu_instruction_cost(), budget.memory_bytes_cost())
 }
 
+#[allow(clippy::too_many_lines)]
 fn main() {
     let mut collector = MetricsCollector::new();
 
@@ -158,7 +163,7 @@ fn main() {
     });
 
     let founder = Address::generate(&env);
-    let name = String::from_str(&env, "Performance Test Alliance");
+    let name = SorobanString::from_str(&env, "Performance Test Alliance");
     let (cpu, mem) = measure(&env, || {
         let _ = client.found_alliance(&founder, &name);
     });
@@ -192,7 +197,7 @@ fn main() {
     });
 
     let admin = Address::generate(&env);
-    let mut admins = Vec::new(&env);
+    let mut admins = SorobanVec::new(&env);
     admins.push_back(admin.clone());
     client.initialize_admins(&admins);
     let (cpu, mem) = measure(&env, || {
@@ -207,9 +212,10 @@ fn main() {
 
     collector.report();
 
-    if !collector.verify_all_pass() {
-        panic!("Performance regressions detected!");
-    }
+    assert!(
+        collector.verify_all_pass(),
+        "Performance regressions detected!"
+    );
 
     println!("\n✓ All performance metrics within acceptable thresholds");
 }

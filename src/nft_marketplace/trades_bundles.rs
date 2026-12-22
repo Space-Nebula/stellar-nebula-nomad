@@ -1,7 +1,6 @@
-use super::types::*;
 use super::listings::*;
-use soroban_sdk::{symbol_short, Address, Env, Vec};
-
+use super::types::*;
+use soroban_sdk::{symbol_short, Address, Env, String, Vec};
 
 /// Create a bundle listing.
 pub fn create_bundle(
@@ -270,7 +269,7 @@ pub fn cancel_trade_offer(
     Ok(())
 }
 
-fn remove_trade_offer(env: &Env, offerer: &Address, offer_id: u64) {
+pub(crate) fn remove_trade_offer(env: &Env, offerer: &Address, offer_id: u64) {
     let offers: Vec<u64> = env
         .storage()
         .persistent()
@@ -354,7 +353,7 @@ pub fn search_listings(env: &Env, query: String, filter: SearchFilter) -> Vec<Fi
     results
 }
 
-fn sort_listings(
+pub(crate) fn sort_listings(
     env: &Env,
     mut listings: Vec<FixedPriceListing>,
     sort_by: SortOption,
@@ -406,7 +405,7 @@ pub fn get_category_volume(env: &Env, category: AssetCategory) -> i128 {
 
 // ── Helper Functions ──────────────────────────────────────────────────────────
 
-fn bump_counter(env: &Env, key: MarketplaceKey, delta: i32) {
+pub(crate) fn bump_counter(env: &Env, key: MarketplaceKey, delta: i32) {
     let current: u32 = env.storage().persistent().get(&key).unwrap_or(0);
     let updated = if delta >= 0 {
         current.saturating_add(delta as u32)
@@ -416,7 +415,7 @@ fn bump_counter(env: &Env, key: MarketplaceKey, delta: i32) {
     env.storage().persistent().set(&key, &updated);
 }
 
-fn bump_volume(env: &Env, amount: i128) -> Result<(), MarketplaceError> {
+pub(crate) fn bump_volume(env: &Env, amount: i128) -> Result<(), MarketplaceError> {
     let current: i128 = env
         .storage()
         .persistent()
@@ -431,7 +430,7 @@ fn bump_volume(env: &Env, amount: i128) -> Result<(), MarketplaceError> {
     Ok(())
 }
 
-fn bump_category_volume(
+pub(crate) fn bump_category_volume(
     env: &Env,
     category: AssetCategory,
     amount: i128,
@@ -445,7 +444,7 @@ fn bump_category_volume(
     Ok(())
 }
 
-fn bump_collected_fees(env: &Env, amount: i128) -> Result<(), MarketplaceError> {
+pub(crate) fn bump_collected_fees(env: &Env, amount: i128) -> Result<(), MarketplaceError> {
     let current: i128 = env
         .storage()
         .persistent()
@@ -461,12 +460,6 @@ fn bump_collected_fees(env: &Env, amount: i128) -> Result<(), MarketplaceError> 
 }
 
 // ── Query Functions ───────────────────────────────────────────────────────────
-
-pub fn get_listing(env: &Env, listing_id: u64) -> Option<FixedPriceListing> {
-    env.storage()
-        .persistent()
-        .get(&MarketplaceKey::NftMarketListing(listing_id))
-}
 
 pub fn get_auction(env: &Env, auction_id: u64) -> Option<AuctionListing> {
     env.storage()

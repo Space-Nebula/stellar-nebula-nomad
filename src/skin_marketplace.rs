@@ -39,17 +39,17 @@ pub enum MarketplaceKey {
     /// skin_id -> active listing_id
     SkinListing(u64),
     /// Monotonic listing ID counter.
-    ListingCounter,
+    SkinListingCounter,
     /// Every listing ever created, used for filtered searches.
     AllListings,
     /// skin_id -> pending trade offer ID
     OfferedSkinTrade(u64),
     /// skin_id -> pending trade offer ID
     RequestedSkinTrade(u64),
-    TradeOffer(u64),
-    TradeOfferCounter,
+    SkinTradeOffer(u64),
+    SkinTradeOfferCounter,
     /// Cumulative settled trade volume, in stroops.
-    TotalVolume,
+    SkinTotalVolume,
     /// Number of settled sales.
     SalesCount,
 }
@@ -129,7 +129,6 @@ impl crate::error_standard::StandardContractError for MarketplaceError {
     }
 }
 
-
 // ─── Internal Helpers ─────────────────────────────────────────────────────────
 
 fn map_skin_error(error: SkinError) -> MarketplaceError {
@@ -149,12 +148,12 @@ fn next_listing_id(env: &Env) -> u64 {
     let current: u64 = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::ListingCounter)
+        .get(&MarketplaceKey::SkinListingCounter)
         .unwrap_or(0);
     let next = current + 1;
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::ListingCounter, &next);
+        .set(&MarketplaceKey::SkinListingCounter, &next);
     next
 }
 
@@ -162,12 +161,12 @@ fn next_trade_offer_id(env: &Env) -> u64 {
     let current: u64 = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::TradeOfferCounter)
+        .get(&MarketplaceKey::SkinTradeOfferCounter)
         .unwrap_or(0);
     let next = current + 1;
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::TradeOfferCounter, &next);
+        .set(&MarketplaceKey::SkinTradeOfferCounter, &next);
     next
 }
 
@@ -213,10 +212,7 @@ fn expire_listing_internal(
     Ok(listing)
 }
 
-fn ensure_active_listing(
-    env: &Env,
-    listing_id: u64,
-) -> Result<SkinListing, MarketplaceError> {
+fn ensure_active_listing(env: &Env, listing_id: u64) -> Result<SkinListing, MarketplaceError> {
     let listing: SkinListing = env
         .storage()
         .persistent()
@@ -239,7 +235,7 @@ fn add_volume(env: &Env, price: i128) {
     let volume: i128 = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::TotalVolume)
+        .get(&MarketplaceKey::SkinTotalVolume)
         .unwrap_or(0);
     let sales: u64 = env
         .storage()
@@ -248,7 +244,7 @@ fn add_volume(env: &Env, price: i128) {
         .unwrap_or(0);
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::TotalVolume, &(volume + price));
+        .set(&MarketplaceKey::SkinTotalVolume, &(volume + price));
     env.storage()
         .persistent()
         .set(&MarketplaceKey::SalesCount, &(sales + 1));
@@ -373,7 +369,12 @@ pub fn buy_skin(env: &Env, buyer: &Address, listing_id: u64) -> Result<(), Marke
 
     env.events().publish(
         (symbol_short!("skin"), symbol_short!("sold")),
-        (buyer.clone(), listing.seller.clone(), listing.skin_id, listing.price),
+        (
+            buyer.clone(),
+            listing.seller.clone(),
+            listing.skin_id,
+            listing.price,
+        ),
     );
 
     Ok(())
@@ -578,14 +579,18 @@ pub fn get_marketplace_stats(env: &Env) -> MarketplaceStats {
     let volume: i128 = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::TotalVolume)
+        .get(&MarketplaceKey::SkinTotalVolume)
         .unwrap_or(0);
     let sales: u64 = env
         .storage()
         .persistent()
         .get(&MarketplaceKey::SalesCount)
         .unwrap_or(0);
-    let avg_price = if sales == 0 { 0 } else { volume / sales as i128 };
+    let avg_price = if sales == 0 {
+        0
+    } else {
+        volume / sales as i128
+    };
 
     MarketplaceStats {
         total_listings: ids.len(),
@@ -659,7 +664,7 @@ pub fn create_trade_offer(
 
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::TradeOffer(offer_id), &offer);
+        .set(&MarketplaceKey::SkinTradeOffer(offer_id), &offer);
     env.storage().persistent().set(
         &MarketplaceKey::OfferedSkinTrade(offered_skin_id),
         &offer_id,
@@ -671,7 +676,12 @@ pub fn create_trade_offer(
 
     env.events().publish(
         (symbol_short!("skin"), symbol_short!("offer")),
-        (proposer.clone(), offered_skin_id, requested_skin_id, offer_id),
+        (
+            proposer.clone(),
+            offered_skin_id,
+            requested_skin_id,
+            offer_id,
+        ),
     );
 
     Ok(offer_id)
@@ -688,7 +698,7 @@ pub fn accept_trade_offer(
     let mut offer: SkinTradeOffer = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::TradeOffer(offer_id))
+        .get(&MarketplaceKey::SkinTradeOffer(offer_id))
         .ok_or(MarketplaceError::TradeOfferNotFound)?;
 
     if offer.status != TradeOfferStatus::Pending {
@@ -698,7 +708,7 @@ pub fn accept_trade_offer(
         offer.status = TradeOfferStatus::Expired;
         env.storage()
             .persistent()
-            .set(&MarketplaceKey::TradeOffer(offer_id), &offer);
+            .set(&MarketplaceKey::SkinTradeOffer(offer_id), &offer);
         let _ = set_tradeable(env, offer.offered_skin_id, true);
         clear_trade_indexes(env, &offer);
         return Err(MarketplaceError::TradeOfferExpired);
@@ -722,7 +732,7 @@ pub fn accept_trade_offer(
     offer.status = TradeOfferStatus::Accepted;
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::TradeOffer(offer_id), &offer);
+        .set(&MarketplaceKey::SkinTradeOffer(offer_id), &offer);
     clear_trade_indexes(env, &offer);
 
     env.events().publish(
@@ -744,7 +754,7 @@ pub fn cancel_trade_offer(
     let mut offer: SkinTradeOffer = env
         .storage()
         .persistent()
-        .get(&MarketplaceKey::TradeOffer(offer_id))
+        .get(&MarketplaceKey::SkinTradeOffer(offer_id))
         .ok_or(MarketplaceError::TradeOfferNotFound)?;
 
     if offer.proposer != *proposer {
@@ -757,7 +767,7 @@ pub fn cancel_trade_offer(
     offer.status = TradeOfferStatus::Cancelled;
     env.storage()
         .persistent()
-        .set(&MarketplaceKey::TradeOffer(offer_id), &offer);
+        .set(&MarketplaceKey::SkinTradeOffer(offer_id), &offer);
     let _ = set_tradeable(env, offer.offered_skin_id, true);
     clear_trade_indexes(env, &offer);
     Ok(())
@@ -767,7 +777,7 @@ pub fn cancel_trade_offer(
 pub fn get_trade_offer(env: &Env, offer_id: u64) -> Option<SkinTradeOffer> {
     env.storage()
         .persistent()
-        .get(&MarketplaceKey::TradeOffer(offer_id))
+        .get(&MarketplaceKey::SkinTradeOffer(offer_id))
 }
 
 fn clear_trade_indexes(env: &Env, offer: &SkinTradeOffer) {

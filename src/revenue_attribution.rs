@@ -32,7 +32,7 @@ impl StandardContractError for AttributionError {
             Self::ZeroAmount | Self::EmptyChannels | Self::InvalidModel => {
                 (ErrorKind::Validation, false)
             }
-            Self::ChannelNotFound => (ErrorKind::NotFound, false) ,
+            Self::ChannelNotFound => (ErrorKind::NotFound, false),
             Self::ArithmeticOverflow => (ErrorKind::Internal, false),
         };
         ErrorDescriptor {
@@ -116,7 +116,7 @@ pub struct TouchpointWeight {
 }
 
 /// Funnel conversion metrics for a marketing channel.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[contracttype]
 pub struct ConversionFunnel {
     pub channel: Symbol,
@@ -257,13 +257,19 @@ pub fn record_spend(env: &Env, channel: Symbol, amount: u64) {
 }
 
 /// Record revenue categorized by economic source.
-pub fn record_source_revenue(env: &Env, source: RevenueSource, amount: u64) -> Result<(), AttributionError> {
+pub fn record_source_revenue(
+    env: &Env,
+    source: RevenueSource,
+    amount: u64,
+) -> Result<(), AttributionError> {
     if amount == 0 {
         return Err(AttributionError::ZeroAmount);
     }
     let key = AttributionKey::SourceRevenue(source as u32);
     let prev: u64 = env.storage().persistent().get(&key).unwrap_or(0);
-    env.storage().persistent().set(&key, &prev.saturating_add(amount));
+    env.storage()
+        .persistent()
+        .set(&key, &prev.saturating_add(amount));
     Ok(())
 }
 
@@ -279,7 +285,11 @@ pub fn get_source_revenue(env: &Env, source: RevenueSource) -> u64 {
 pub fn record_user_touchpoint(env: &Env, user: Address, channel: Symbol) {
     register_channel(env, &channel);
     let key = AttributionKey::UserTouchpoints(user);
-    let mut touchpoints: Vec<Symbol> = env.storage().persistent().get(&key).unwrap_or_else(|| Vec::new(env));
+    let mut touchpoints: Vec<Symbol> = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or_else(|| Vec::new(env));
     touchpoints.push_back(channel);
     env.storage().persistent().set(&key, &touchpoints);
 }
@@ -297,7 +307,9 @@ pub fn record_funnel_step(env: &Env, channel: Symbol, step: FunnelStep) {
     register_channel(env, &channel);
     let key = AttributionKey::FunnelCount(channel, step as u32);
     let prev: u64 = env.storage().persistent().get(&key).unwrap_or(0);
-    env.storage().persistent().set(&key, &prev.saturating_add(1));
+    env.storage()
+        .persistent()
+        .set(&key, &prev.saturating_add(1));
 }
 
 /// Get funnel conversion statistics for `channel`.
@@ -305,22 +317,34 @@ pub fn get_funnel_metrics(env: &Env, channel: Symbol) -> ConversionFunnel {
     let imp: u64 = env
         .storage()
         .persistent()
-        .get(&AttributionKey::FunnelCount(channel.clone(), FunnelStep::Impression as u32))
+        .get(&AttributionKey::FunnelCount(
+            channel.clone(),
+            FunnelStep::Impression as u32,
+        ))
         .unwrap_or(0);
     let clicks: u64 = env
         .storage()
         .persistent()
-        .get(&AttributionKey::FunnelCount(channel.clone(), FunnelStep::Click as u32))
+        .get(&AttributionKey::FunnelCount(
+            channel.clone(),
+            FunnelStep::Click as u32,
+        ))
         .unwrap_or(0);
     let signups: u64 = env
         .storage()
         .persistent()
-        .get(&AttributionKey::FunnelCount(channel.clone(), FunnelStep::Signup as u32))
+        .get(&AttributionKey::FunnelCount(
+            channel.clone(),
+            FunnelStep::Signup as u32,
+        ))
         .unwrap_or(0);
     let conversions: u64 = env
         .storage()
         .persistent()
-        .get(&AttributionKey::FunnelCount(channel.clone(), FunnelStep::Purchase as u32))
+        .get(&AttributionKey::FunnelCount(
+            channel.clone(),
+            FunnelStep::Purchase as u32,
+        ))
         .unwrap_or(0);
 
     let ctr_bps = if imp == 0 {
@@ -376,7 +400,11 @@ pub fn calculate_attribution_weights(
         AttributionModel::FirstTouch => {
             for i in 0..len {
                 let ch = channels.get(i).unwrap();
-                let (w, amt) = if i == 0 { (10_000, total_amount) } else { (0, 0) };
+                let (w, amt) = if i == 0 {
+                    (10_000, total_amount)
+                } else {
+                    (0, 0)
+                };
                 result.push_back(TouchpointWeight {
                     channel: ch,
                     weight_bps: w,
@@ -387,7 +415,11 @@ pub fn calculate_attribution_weights(
         AttributionModel::LastTouch => {
             for i in 0..len {
                 let ch = channels.get(i).unwrap();
-                let (w, amt) = if i == len - 1 { (10_000, total_amount) } else { (0, 0) };
+                let (w, amt) = if i == len - 1 {
+                    (10_000, total_amount)
+                } else {
+                    (0, 0)
+                };
                 result.push_back(TouchpointWeight {
                     channel: ch,
                     weight_bps: w,
@@ -419,7 +451,11 @@ pub fn calculate_attribution_weights(
             let first_weight = 4_000u32;
             let last_weight = 4_000u32;
             let middle_count = (len - 2) as u32;
-            let middle_weight = if middle_count > 0 { 2_000 / middle_count } else { 0 };
+            let middle_weight = if middle_count > 0 {
+                2_000 / middle_count
+            } else {
+                0
+            };
 
             let mut allocated = 0u64;
             for i in 0..len {
@@ -520,9 +556,10 @@ pub fn record_conversion(
         .persistent()
         .get(&AttributionKey::TotalConversions)
         .unwrap_or(0);
-    env.storage()
-        .persistent()
-        .set(&AttributionKey::TotalConversions, &total_conv.saturating_add(1));
+    env.storage().persistent().set(
+        &AttributionKey::TotalConversions,
+        &total_conv.saturating_add(1),
+    );
 
     Ok(weights)
 }
@@ -744,17 +781,35 @@ mod tests {
             channels.push_back(symbol_short!("c2"));
 
             // Linear: 50% / 50%
-            let linear = calculate_attribution_weights(&env, channels.clone(), 1000, AttributionModel::Linear).unwrap();
+            let linear = calculate_attribution_weights(
+                &env,
+                channels.clone(),
+                1000,
+                AttributionModel::Linear,
+            )
+            .unwrap();
             assert_eq!(linear.get(0).unwrap().attributed_amount, 500);
             assert_eq!(linear.get(1).unwrap().attributed_amount, 500);
 
             // First touch: 100% c1
-            let first = calculate_attribution_weights(&env, channels.clone(), 1000, AttributionModel::FirstTouch).unwrap();
+            let first = calculate_attribution_weights(
+                &env,
+                channels.clone(),
+                1000,
+                AttributionModel::FirstTouch,
+            )
+            .unwrap();
             assert_eq!(first.get(0).unwrap().attributed_amount, 1000);
             assert_eq!(first.get(1).unwrap().attributed_amount, 0);
 
             // Last touch: 100% c2
-            let last = calculate_attribution_weights(&env, channels.clone(), 1000, AttributionModel::LastTouch).unwrap();
+            let last = calculate_attribution_weights(
+                &env,
+                channels.clone(),
+                1000,
+                AttributionModel::LastTouch,
+            )
+            .unwrap();
             assert_eq!(last.get(0).unwrap().attributed_amount, 0);
             assert_eq!(last.get(1).unwrap().attributed_amount, 1000);
         });

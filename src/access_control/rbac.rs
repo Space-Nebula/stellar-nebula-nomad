@@ -1,28 +1,29 @@
+use super::emergency::*;
 use super::types::*;
 use soroban_sdk::{symbol_short, Address, Env, Symbol, Vec};
 
-fn get_admin(env: &Env) -> Option<Address> {
+pub(crate) fn get_admin(env: &Env) -> Option<Address> {
     env.storage()
         .persistent()
         .get(&AccessControlKey::AccessControlAdmin)
 }
 
 /// Set the admin address (used only during initialization and transfer).
-fn set_admin(env: &Env, admin: &Address) {
+pub(crate) fn set_admin(env: &Env, admin: &Address) {
     env.storage()
         .persistent()
         .set(&AccessControlKey::AccessControlAdmin, admin);
 }
 
 /// Fetch a role membership record for (role, address).
-fn get_role_record(env: &Env, role: &Symbol, address: &Address) -> Option<RoleRecord> {
+pub(crate) fn get_role_record(env: &Env, role: &Symbol, address: &Address) -> Option<RoleRecord> {
     env.storage()
         .persistent()
         .get(&AccessControlKey::RoleMember(role.clone(), address.clone()))
 }
 
 /// Write a role membership record for (role, address).
-fn set_role_record(env: &Env, role: &Symbol, address: &Address, record: &RoleRecord) {
+pub(crate) fn set_role_record(env: &Env, role: &Symbol, address: &Address, record: &RoleRecord) {
     env.storage().persistent().set(
         &AccessControlKey::RoleMember(role.clone(), address.clone()),
         record,
@@ -30,14 +31,14 @@ fn set_role_record(env: &Env, role: &Symbol, address: &Address, record: &RoleRec
 }
 
 /// Delete a role membership record (used in revocation).
-fn delete_role_record(env: &Env, role: &Symbol, address: &Address) {
+pub(crate) fn delete_role_record(env: &Env, role: &Symbol, address: &Address) {
     env.storage()
         .persistent()
         .remove(&AccessControlKey::RoleMember(role.clone(), address.clone()));
 }
 
 /// Fetch a permission record (whether role can perform action).
-fn get_permission(env: &Env, role: &Symbol, action: &Symbol) -> bool {
+pub(crate) fn get_permission(env: &Env, role: &Symbol, action: &Symbol) -> bool {
     env.storage()
         .persistent()
         .get(&AccessControlKey::RolePermission(
@@ -48,7 +49,7 @@ fn get_permission(env: &Env, role: &Symbol, action: &Symbol) -> bool {
 }
 
 /// Set a permission record (role can perform action).
-fn set_permission(env: &Env, role: &Symbol, action: &Symbol) {
+pub(crate) fn set_permission(env: &Env, role: &Symbol, action: &Symbol) {
     env.storage().persistent().set(
         &AccessControlKey::RolePermission(role.clone(), action.clone()),
         &true,
@@ -56,7 +57,7 @@ fn set_permission(env: &Env, role: &Symbol, action: &Symbol) {
 }
 
 /// Delete a permission record (revoke action from role).
-fn delete_permission(env: &Env, role: &Symbol, action: &Symbol) {
+pub(crate) fn delete_permission(env: &Env, role: &Symbol, action: &Symbol) {
     env.storage()
         .persistent()
         .remove(&AccessControlKey::RolePermission(
@@ -66,7 +67,7 @@ fn delete_permission(env: &Env, role: &Symbol, action: &Symbol) {
 }
 
 /// Fetch the list of known role names.
-fn get_known_roles(env: &Env) -> Vec<Symbol> {
+pub(crate) fn get_known_roles(env: &Env) -> Vec<Symbol> {
     env.storage()
         .persistent()
         .get(&AccessControlKey::KnownRoles)
@@ -74,7 +75,7 @@ fn get_known_roles(env: &Env) -> Vec<Symbol> {
 }
 
 /// Add a role name to the known roles list (if not already present).
-fn register_known_role(env: &Env, role: &Symbol) {
+pub(crate) fn register_known_role(env: &Env, role: &Symbol) {
     let mut roles = get_known_roles(env);
     // Check for duplicates
     for i in 0..roles.len() {
@@ -98,7 +99,7 @@ pub fn get_role_parent(env: &Env, role: &Symbol) -> Option<Symbol> {
 }
 
 /// Fetch delegation record
-fn get_delegation_record(
+pub(crate) fn get_delegation_record(
     env: &Env,
     role: &Symbol,
     delegatee: &Address,
@@ -590,4 +591,3 @@ pub fn propose_role_change(
     proposer.require_auth();
     Err(AccessControlError::NotImplemented)
 }
-

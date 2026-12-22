@@ -38,7 +38,10 @@ pub fn saturating_mul_div_i128(value: i128, multiplier: i128, denom: i128) -> i1
     if denom == 0 {
         return 0;
     }
-    value.saturating_mul(multiplier).checked_div(denom).unwrap_or(0)
+    value
+        .saturating_mul(multiplier)
+        .checked_div(denom)
+        .unwrap_or(0)
 }
 
 /// Saturating addition for a value that must never wrap past its bounds

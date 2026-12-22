@@ -1,8 +1,8 @@
-pub mod types;
 pub mod minting;
+pub mod types;
 
 #[cfg(test)]
 mod tests;
 
-pub use types::*;
 pub use minting::*;
+pub use types::*;

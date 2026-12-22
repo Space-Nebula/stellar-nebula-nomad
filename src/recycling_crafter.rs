@@ -347,39 +347,41 @@ mod tests {
         let contract_id = env.register(Stub, ());
         let player = Address::generate(&env);
 
-        env.as_contract(&contract_id, || {
-            initialize_recycling(&env);
+        env.as_contract(&contract_id, || initialize_recycling(&env));
 
-            // First recycle: 0% bonus -> 100 ore yields 50 dust, bonus grows to 100 bps
-            let out1 = recycle_resource(&env, &player, symbol_short!("ore"), 100).unwrap();
-            assert_eq!(out1.get(0).unwrap().1, 50);
+        let out1 = env.as_contract(&contract_id, || {
+            recycle_resource(&env, &player, symbol_short!("ore"), 100).unwrap()
+        });
+        assert_eq!(out1.get(0).unwrap().1, 50);
 
-            // Second recycle: 100 bps (1%) bonus -> 200 ore yields 100 + 1 = 101 dust
-            let out2 = recycle_resource(&env, &player, symbol_short!("ore"), 200).unwrap();
-            assert_eq!(out2.get(0).unwrap().1, 101);
+        let out2 = env.as_contract(&contract_id, || {
+            recycle_resource(&env, &player, symbol_short!("ore"), 200).unwrap()
+        });
+        assert_eq!(out2.get(0).unwrap().1, 101);
 
-            let stats = get_player_recycling_stats(&env, &player);
-            assert_eq!(stats.total_recycled, 300);
-            assert_eq!(stats.materials_recovered, 151);
-            assert_eq!(stats.carbon_offset_units, 600);
-            assert_eq!(stats.efficiency_bonus_bps, 200);
+        let stats = env.as_contract(&contract_id, || get_player_recycling_stats(&env, &player));
+        assert_eq!(stats.total_recycled, 300);
+        assert_eq!(stats.materials_recovered, 151);
+        assert_eq!(stats.carbon_offset_units, 600);
+        assert_eq!(stats.efficiency_bonus_bps, 200);
 
-            let metrics = get_sustainability_metrics(&env);
-            assert_eq!(metrics.total_recycled, 300);
-            assert_eq!(metrics.total_carbon_offset, 600);
+        let metrics = env.as_contract(&contract_id, || get_sustainability_metrics(&env));
+        assert_eq!(metrics.total_recycled, 300);
+        assert_eq!(metrics.total_carbon_offset, 600);
 
-            // Craft using Recipe 1 (2 ore -> 1 dust)
-            let crafted = craft_new_item(
+        let crafted = env.as_contract(&contract_id, || {
+            craft_new_item(
                 &env,
                 &player,
                 1,
                 Vec::from_array(&env, [symbol_short!("ore")]),
                 Vec::from_array(&env, [2]),
             )
-            .unwrap();
-            assert_eq!(crafted.recipe_id, 1);
-            assert_eq!(crafted.efficiency_bonus_bps, 200);
-            assert_eq!(get_player_recycling_stats(&env, &player).items_crafted, 1);
+            .unwrap()
         });
+        assert_eq!(crafted.recipe_id, 1);
+        assert_eq!(crafted.efficiency_bonus_bps, 200);
+        let stats = env.as_contract(&contract_id, || get_player_recycling_stats(&env, &player));
+        assert_eq!(stats.items_crafted, 1);
     }
 }

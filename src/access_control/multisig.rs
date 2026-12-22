@@ -1,6 +1,6 @@
-use super::types::*;
 use super::rbac::*;
-use soroban_sdk::{Address, Env, Symbol, Vec};
+use super::types::*;
+use soroban_sdk::{symbol_short, Address, Env, Symbol, Vec};
 
 pub fn init_multisig(
     env: &Env,
@@ -308,7 +308,7 @@ pub fn get_multisig_config(env: &Env) -> Result<MultiSigConfig, AccessControlErr
 }
 
 /// Get next proposal ID and increment counter.
-fn next_proposal_id(env: &Env) -> u64 {
+pub(crate) fn next_proposal_id(env: &Env) -> u64 {
     let current: u64 = env
         .storage()
         .instance()

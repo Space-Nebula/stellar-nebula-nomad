@@ -65,15 +65,15 @@ pub struct GuildQuest {
 #[derive(Clone)]
 #[contracttype]
 pub enum GuildQuestKey {
-    Quest(u64, u64), // (alliance_id, quest_id) -> GuildQuest
-    QuestCount(u64), // alliance_id -> u64
-    Meta(u64, u64),  // (alliance_id, quest_id) -> GuildQuestMeta
+    Quest(u64, u64),                 // (alliance_id, quest_id) -> GuildQuest
+    QuestCount(u64),                 // alliance_id -> u64
+    Meta(u64, u64),                  // (alliance_id, quest_id) -> GuildQuestMeta
     Contribution(u64, u64, Address), // (alliance_id, quest_id, player) -> u64
-    Contributors(u64, u64), // (alliance_id, quest_id) -> Vec<Address>
-    Assignment(u64, u64), // (alliance_id, quest_id) -> QuestAssignment
-    Chain(u64),           // chain_id -> GuildQuestChain
-    ChainCount,           // -> u64
-    Rotation(u64, u64, u64), // (alliance_id, template_id, period) -> quest_id
+    Contributors(u64, u64),          // (alliance_id, quest_id) -> Vec<Address>
+    Assignment(u64, u64),            // (alliance_id, quest_id) -> QuestAssignment
+    Chain(u64),                      // chain_id -> GuildQuestChain
+    ChainCount,                      // -> u64
+    Rotation(u64, u64, u64),         // (alliance_id, template_id, period) -> quest_id
 }
 
 /// How often a quest recurs. `OneOff` quests never rotate.
@@ -236,14 +236,7 @@ pub fn apply_reward_bps(amount: i128, bps: u32) -> i128 {
     if amount <= 0 {
         return 0;
     }
-    let bps = if bps > GUILD_QUEST_BPS_DENOMINATOR {
-        GUILD_QUEST_BPS_DENOMINATOR
-    } else {
-        bps
-    };
-    amount
-        .saturating_mul(i128::from(bps))
-        / i128::from(GUILD_QUEST_BPS_DENOMINATOR)
+    amount.saturating_mul(i128::from(bps)) / i128::from(GUILD_QUEST_BPS_DENOMINATOR)
 }
 
 /// Split a quest's base reward into a treasury amount and equal member shares.
@@ -450,7 +443,10 @@ fn insert_quest(
         let previous = if index == 0 {
             GUILD_QUEST_CHAIN_TERMINUS
         } else {
-            chain.quest_ids.get(index - 1).unwrap_or(GUILD_QUEST_CHAIN_TERMINUS)
+            chain
+                .quest_ids
+                .get(index - 1)
+                .unwrap_or(GUILD_QUEST_CHAIN_TERMINUS)
         };
         (index, previous)
     };
@@ -744,9 +740,7 @@ pub fn assign_guild_quest(
         assigned_by: admin,
         assigned_at: env.ledger().timestamp(),
     };
-    env.storage()
-        .persistent()
-        .set(&assignment_key, &assignment);
+    env.storage().persistent().set(&assignment_key, &assignment);
     env.events().publish(
         (symbol_short!("g_quest"), symbol_short!("assigned")),
         (alliance_id, quest_id, assignees.len()),
@@ -797,20 +791,23 @@ pub fn contribute_quest_progress(
         get_player_alliance(env, player.clone()).ok_or(GuildQuestError::NotAllianceMember)?;
 
     let count_key = GuildQuestKey::QuestCount(alliance_id);
-    let total_quests = env.storage().persistent().get::<_, u64>(&count_key).unwrap_or(0);
+    let total_quests = env
+        .storage()
+        .persistent()
+        .get::<_, u64>(&count_key)
+        .unwrap_or(0);
 
     let now = env.ledger().timestamp();
 
     for qid in 1..=total_quests {
         let quest_key = GuildQuestKey::Quest(alliance_id, qid);
-        let Some(mut quest) = env
-            .storage()
-            .persistent()
-            .get::<_, GuildQuest>(&quest_key)
-        else {
+        let Some(mut quest) = env.storage().persistent().get::<_, GuildQuest>(&quest_key) else {
             continue;
         };
-        if amount == 0 || quest.completed || now > quest.expires_at || quest.quest_type != quest_type
+        if amount == 0
+            || quest.completed
+            || now > quest.expires_at
+            || quest.quest_type != quest_type
         {
             continue;
         }
@@ -830,8 +827,11 @@ pub fn contribute_quest_progress(
                     Some(chain) => chain,
                     None => continue,
                 };
-                if !is_chain_unlocked(meta.previous_quest_id, chain.completed_count, meta.chain_index)
-                {
+                if !is_chain_unlocked(
+                    meta.previous_quest_id,
+                    chain.completed_count,
+                    meta.chain_index,
+                ) {
                     continue;
                 }
             }
@@ -856,21 +856,16 @@ pub fn contribute_quest_progress(
         env.storage()
             .persistent()
             .set(&contribution_key, &prior.saturating_add(amount));
-        env.storage()
-            .persistent()
-            .set(&GuildQuestKey::Contributors(alliance_id, qid), &contributors);
+        env.storage().persistent().set(
+            &GuildQuestKey::Contributors(alliance_id, qid),
+            &contributors,
+        );
 
         quest.current_progress = quest.current_progress.saturating_add(amount);
 
         env.events().publish(
             (symbol_short!("g_quest"), symbol_short!("progress")),
-            (
-                alliance_id,
-                qid,
-                player.clone(),
-                amount,
-                contributors.len(),
-            ),
+            (alliance_id, qid, player.clone(), amount, contributors.len()),
         );
 
         let min_contributors = meta.as_ref().map_or(1, |m| m.min_contributors);
@@ -904,8 +899,8 @@ pub fn rotate_guild_quests(
             .persistent()
             .get(&GuildQuestKey::Quest(alliance_id, template_id))
             .ok_or(GuildQuestError::QuestNotFound)?;
-        let meta = get_meta(env, alliance_id, template_id)
-            .ok_or(GuildQuestError::InvalidParameters)?;
+        let meta =
+            get_meta(env, alliance_id, template_id).ok_or(GuildQuestError::InvalidParameters)?;
         if meta.rotation_period > rotation_period(meta.frequency, now) {
             return Err(GuildQuestError::InvalidRotation);
         }
@@ -963,16 +958,16 @@ pub fn rotate_guild_quests(
 pub fn get_active_guild_quests(env: &Env, alliance_id: u64) -> Vec<GuildQuest> {
     let mut active = Vec::new(env);
     let count_key = GuildQuestKey::QuestCount(alliance_id);
-    let total_quests = env.storage().persistent().get::<_, u64>(&count_key).unwrap_or(0);
+    let total_quests = env
+        .storage()
+        .persistent()
+        .get::<_, u64>(&count_key)
+        .unwrap_or(0);
     let now = env.ledger().timestamp();
 
     for qid in 1..=total_quests {
         let quest_key = GuildQuestKey::Quest(alliance_id, qid);
-        if let Some(quest) = env
-            .storage()
-            .persistent()
-            .get::<_, GuildQuest>(&quest_key)
-        {
+        if let Some(quest) = env.storage().persistent().get::<_, GuildQuest>(&quest_key) {
             if !quest.completed
                 && now <= quest.expires_at
                 && is_current_period(env, alliance_id, qid, now)
@@ -990,7 +985,11 @@ pub fn get_active_guild_quests(env: &Env, alliance_id: u64) -> Vec<GuildQuest> {
 pub fn get_guild_quest_board(env: &Env, alliance_id: u64) -> Vec<GuildQuestSummary> {
     let mut board = Vec::new(env);
     let count_key = GuildQuestKey::QuestCount(alliance_id);
-    let total_quests = env.storage().persistent().get::<_, u64>(&count_key).unwrap_or(0);
+    let total_quests = env
+        .storage()
+        .persistent()
+        .get::<_, u64>(&count_key)
+        .unwrap_or(0);
     let now = env.ledger().timestamp();
 
     for qid in 1..=total_quests {
@@ -1021,7 +1020,9 @@ pub fn get_guild_quest_board(env: &Env, alliance_id: u64) -> Vec<GuildQuestSumma
             target_count: quest.target_count,
             current_progress: quest.current_progress,
             status,
-            frequency: meta.as_ref().map_or(QuestFrequency::OneOff, |m| m.frequency),
+            frequency: meta
+                .as_ref()
+                .map_or(QuestFrequency::OneOff, |m| m.frequency),
             tier: meta.as_ref().map_or(1, |m| m.tier),
             chain_id: meta
                 .as_ref()
@@ -1052,7 +1053,11 @@ pub fn get_guild_quest_meta(env: &Env, alliance_id: u64, quest_id: u64) -> Optio
 }
 
 /// Fetch a chain definition, scoped to its alliance.
-pub fn get_guild_quest_chain(env: &Env, alliance_id: u64, chain_id: u64) -> Option<GuildQuestChain> {
+pub fn get_guild_quest_chain(
+    env: &Env,
+    alliance_id: u64,
+    chain_id: u64,
+) -> Option<GuildQuestChain> {
     get_chain_internal(env, chain_id).filter(|chain| chain.alliance_id == alliance_id)
 }
 
@@ -1066,11 +1071,7 @@ pub fn get_guild_quest_assignment(
 }
 
 /// Members who have contributed to a quest, in first-contribution order.
-pub fn get_guild_quest_contributors(
-    env: &Env,
-    alliance_id: u64,
-    quest_id: u64,
-) -> Vec<Address> {
+pub fn get_guild_quest_contributors(env: &Env, alliance_id: u64, quest_id: u64) -> Vec<Address> {
     contributors_for(env, alliance_id, quest_id)
 }
 

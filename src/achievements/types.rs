@@ -484,20 +484,3 @@ impl From<AchievementsError> for AchievementError {
         }
     }
 }
-
-// ─── Achievement Catalog ──────────────────────────────────────────────────────
-
-/// Get achievement definition by ID
-pub fn get_achievement_def(env: &Env, id: u64) -> Result<AchievementDef, AchievementsError> {
-    if id == 0 || id > TOTAL_ACHIEVEMENTS {
-        return Err(AchievementsError::NotFound);
-    }
-
-    let (title, desc, category, tier, scans, essence, ships, custom) = match id {
-        // Exploration Category (1-80)
-        1 => (
-            "First Scan",
-            "Complete your first nebula scan",
-            AchievementCategory::Exploration,
-            AchievementTier::Bronze,
-            1,

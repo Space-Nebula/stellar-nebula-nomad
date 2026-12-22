@@ -1,8 +1,8 @@
-pub mod types;
 pub mod quests;
+pub mod types;
 
 #[cfg(test)]
 mod tests;
 
-pub use types::*;
 pub use quests::*;
+pub use types::*;

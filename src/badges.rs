@@ -129,7 +129,6 @@ impl crate::error_standard::StandardContractError for BadgeError {
     }
 }
 
-
 // ─── Mint ─────────────────────────────────────────────────────────────────────
 
 /// Mint a badge NFT with full display metadata.

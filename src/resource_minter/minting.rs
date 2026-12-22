@@ -1,6 +1,8 @@
 use super::types::*;
-use soroban_sdk::{symbol_short, Address, Env, Symbol, Vec};
-
+use crate::economics::anti_whale::apply_gathering;
+use crate::nebula_explorer::{CellType, NebulaLayout};
+use crate::reentrancy_guard::{with_guard, ReentrancyError};
+use soroban_sdk::{contracterror, contracttype, symbol_short, Address, Env, Symbol, Vec};
 
 /// Debit `amount` from `owner`'s balance.
 ///
@@ -149,7 +151,7 @@ pub fn credit_balance(
 /// Asset symbol for a harvested cell type, or `None` for non-resource cells.
 ///
 /// `CellType::Empty` and `CellType::Star` carry no harvestable resource.
-fn cell_type_to_asset(cell_type: &CellType) -> Option<Symbol> {
+pub(crate) fn cell_type_to_asset(cell_type: &CellType) -> Option<Symbol> {
     match cell_type {
         CellType::StellarDust => Some(symbol_short!("dust")),
         CellType::Asteroid => Some(symbol_short!("ore")),
@@ -475,7 +477,7 @@ pub fn auto_list_on_dex(
 
 /// Unguarded body of [`auto_list_on_dex`]; callers must already hold the
 /// reentrancy lock (e.g. another guarded entry point composing it).
-fn auto_list_on_dex_unguarded(
+pub(crate) fn auto_list_on_dex_unguarded(
     env: &Env,
     player: &Address,
     resource: &Symbol,
@@ -533,4 +535,3 @@ pub fn get_dex_offer(env: &Env, offer_id: u64) -> Option<DexOffer> {
         .instance()
         .get(&ResourceKey::DexOffer(offer_id))
 }
-

@@ -296,11 +296,10 @@ pub(crate) fn admin_role() -> Symbol {
     symbol_short!("admin")
 }
 
-fn nomad_role() -> Symbol {
+pub(crate) fn nomad_role() -> Symbol {
     symbol_short!("nomad")
 }
 
-fn indexer_role() -> Symbol {
+pub(crate) fn indexer_role() -> Symbol {
     symbol_short!("indexer")
 }
-

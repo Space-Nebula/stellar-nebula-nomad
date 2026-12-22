@@ -1,5 +1,15 @@
 use super::types::*;
 
+// ─── Helper Functions for Achievement Definitions ────────────────────────────
+
+pub fn get_nebula_achievement(
+    id: u64,
+) -> (
+    &'static str,
+    &'static str,
+    AchievementCategory,
+    AchievementTier,
+    u32,
     i128,
     u32,
     &'static str,
@@ -118,7 +128,7 @@ use super::types::*;
     }
 }
 
-fn get_distance_achievement(
+pub fn get_distance_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -244,7 +254,7 @@ fn get_distance_achievement(
     }
 }
 
-fn get_advanced_exploration_achievement(
+pub fn get_advanced_exploration_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -300,7 +310,7 @@ fn get_advanced_exploration_achievement(
     }
 }
 
-fn get_economic_achievement(
+pub fn get_economic_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -376,7 +386,7 @@ fn get_economic_achievement(
     }
 }
 
-fn get_social_achievement(
+pub fn get_social_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -432,7 +442,7 @@ fn get_social_achievement(
     }
 }
 
-fn get_progression_achievement(
+pub fn get_progression_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -488,7 +498,7 @@ fn get_progression_achievement(
     }
 }
 
-fn get_meta_achievement(
+pub fn get_meta_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -564,7 +574,7 @@ fn get_meta_achievement(
     }
 }
 
-fn get_secret_achievement(
+pub fn get_secret_achievement(
     id: u64,
 ) -> (
     &'static str,
@@ -619,5 +629,3 @@ fn get_secret_achievement(
         ),
     }
 }
-
-// ─── Progress Query ──────────────────────────────────────────────────────────

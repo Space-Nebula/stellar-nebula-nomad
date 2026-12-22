@@ -391,10 +391,7 @@ pub fn get_last_composition_gas(env: &Env) -> u64 {
 ///
 /// State writes are guarded too: a malicious callback must not be able to
 /// overwrite the composition telemetry of an in-flight call.
-pub fn record_composition_gas(
-    env: &Env,
-    gas_used: u64,
-) -> Result<(), ComposabilityError> {
+pub fn record_composition_gas(env: &Env, gas_used: u64) -> Result<(), ComposabilityError> {
     with_guard(env, || {
         env.storage()
             .instance()
@@ -525,8 +522,7 @@ mod reentrancy_tests {
         env.as_contract(&contract_id, || {
             // A self-call is rejected as an invalid target before the call, and
             // the guard must still be free afterwards.
-            let result =
-                compose_with_external_contract(&env, &contract_id, self_method, &args);
+            let result = compose_with_external_contract(&env, &contract_id, self_method, &args);
             assert_eq!(result, Err(ComposabilityError::InvalidTarget));
             assert!(!is_locked(&env));
             let _ = target;

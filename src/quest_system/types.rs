@@ -54,7 +54,7 @@ pub const CHAIN_TERMINUS: u64 = 0;
 #[contracttype]
 pub enum QuestKey {
     /// Chain definition by chain ID.
-    Chain(u64),
+    QuestChain(u64),
     /// Node definition by (globally unique) quest ID.
     Node(u64),
     /// Auto-increment chain ID counter.
@@ -261,7 +261,3 @@ impl From<ProfileError> for QuestError {
         }
     }
 }
-
-// ─── Authoring ────────────────────────────────────────────────────────────────
-
-/// Create an empty quest chain owned by `creator`.

@@ -52,7 +52,6 @@ impl crate::error_standard::StandardContractError for EventFrameworkError {
     }
 }
 
-
 // ── storage layout ───────────────────────────────────────────────────────────
 
 fn schema_key(event_type: &Symbol) -> (Symbol, Symbol) {
