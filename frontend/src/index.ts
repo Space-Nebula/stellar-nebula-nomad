@@ -8,6 +8,8 @@ export * from './utils/assets';
 export * from './utils/offline';
 export * from './contexts/WebSocketContext';
 export * from './views/AnalyticsDashboard';
+// Exploration heatmap visualization (#740)
+export * from './views/Exploration';
 // Contract-style Housing UI (PR #636)
 export * from './views/Housing';
 // Showcase-style Housing UI (upstream #629)
