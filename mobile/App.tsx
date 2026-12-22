@@ -8,6 +8,13 @@ import {
   subscribeToWalletConnectDeepLinks,
 } from "./src/wallet-connect-bridge";
 import {
+  buildTransactionApprovalInjection,
+  buildWalletCallbackInjection,
+  parseDeepLink,
+  parseTransactionApprovalLink,
+} from "./src/deep-links";
+import { createOfflineStatusMonitor, OfflineStatusState } from "./src/offline-status";
+import {
   ARViewerMessage,
   buildARViewerInjection,
   isARViewerEnabled,
@@ -158,6 +165,7 @@ export default function App() {
         "disconnected" | "connected"
     >("disconnected");
     const [arStatus, setArStatus] = useState<ARViewerMessage | null>(null);
+    const [offlineStatus, setOfflineStatus] = useState<OfflineStatusState>({ isOnline: true, lastChangedTimestamp: null });
     const pendingWalletConnectUri = useRef<string | null>(null);
     const offlineMonitorRef = useRef<ReturnType<typeof createOfflineStatusMonitor> | null>(null);
 
@@ -194,6 +202,16 @@ export default function App() {
             },
         });
         return () => subscription.remove();
+    }, [ready]);
+
+    // Flush any pairing URI captured before the WebView was ready.
+    useEffect(() => {
+        if (ready && webViewRef.current && pendingWalletConnectUri.current) {
+            webViewRef.current.injectJavaScript(
+                buildWalletConnectUriInjection(pendingWalletConnectUri.current),
+            );
+            pendingWalletConnectUri.current = null;
+        }
     }, [ready]);
 
     // Monitor network connectivity for offline mode support and relay
@@ -259,6 +277,10 @@ export default function App() {
                         : "Loading…"}
                     {"  •  Wallet: "}
                     {walletStatus === "connected" ? "connected" : "not connected"}
+                    {"  •  Network: "}
+                    <Text style={offlineStatus.isOnline ? styles.online : styles.offline}>
+                        {offlineStatus.isOnline ? "online" : "offline"}
+                    </Text>
                     {AR_VIEWER_ENABLED
                         ? "  •  AR (experimental): " + describeARStatus(arStatus)
                         : null}

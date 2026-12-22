@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
 import { Card, Button, spacing, colors } from '../design-system';
+import { ExplorationHeatmap } from '../components/display/ExplorationHeatmap';
+import type {
+  HeatCell,
+  HeatSnapshotSummary,
+} from '../components/display/ExplorationHeatmap';
 
 export interface SectorAnomaly {
   id: string;
@@ -16,6 +21,14 @@ export interface ExplorationProps {
   fuelLevel?: number; // 0 - 100
   onScanSector?: (sectorName: string) => void;
   onNavigate?: (x: number, y: number) => void;
+  /** Heatmap data from `heat_export_grid` / `heat_opportunities`. */
+  heatmapCells?: HeatCell[];
+  heatmapOpportunities?: HeatCell[];
+  /** Historical snapshots from `heat_snapshot`. */
+  heatmapSnapshots?: HeatSnapshotSummary[];
+  selectedHeatmapSnapshotId?: number;
+  onHeatmapCellSelect?: (cell: HeatCell | null) => void;
+  onHeatmapSnapshotSelect?: (id: number) => void;
 }
 
 export const Exploration: React.FC<ExplorationProps> = ({
@@ -28,6 +41,12 @@ export const Exploration: React.FC<ExplorationProps> = ({
   fuelLevel = 82,
   onScanSector,
   onNavigate,
+  heatmapCells = [],
+  heatmapOpportunities = [],
+  heatmapSnapshots = [],
+  selectedHeatmapSnapshotId,
+  onHeatmapCellSelect,
+  onHeatmapSnapshotSelect,
 }) => {
   const [selectedAnomaly, setSelectedAnomaly] = useState<SectorAnomaly | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
@@ -128,6 +147,19 @@ export const Exploration: React.FC<ExplorationProps> = ({
           </Card>
         </div>
       </div>
+
+      {heatmapCells.length > 0 && (
+        <div style={{ marginTop: spacing.lg }}>
+          <ExplorationHeatmap
+            cells={heatmapCells}
+            opportunities={heatmapOpportunities}
+            snapshots={heatmapSnapshots}
+            selectedSnapshotId={selectedHeatmapSnapshotId}
+            onCellSelect={onHeatmapCellSelect}
+            onSnapshotSelect={onHeatmapSnapshotSelect}
+          />
+        </div>
+      )}
     </div>
   );
 };

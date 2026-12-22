@@ -34,7 +34,7 @@ Stellar Nebula Nomad runs entirely as Soroban WebAssembly contracts. The Soroban
 
 - **Memory isolation** — each contract invocation runs in a fresh WASM sandbox; there is no shared mutable memory between contracts.
 - **Deterministic execution** — all arithmetic uses the host's checked operations; panic = abort (see `panic = "abort"` in `Cargo.toml`).
-- **No unsafe code in production** — `#![forbid(unsafe_code)]` is enforced at compile time (see [docs/UNSAFE.md](UNSAFE.md)).
+- **No unsafe code in production** — verified zero `unsafe` blocks across `src/**/*.rs` (see [docs/UNSAFE.md](UNSAFE.md) and [docs/FINAL_SECURITY_AUDIT_REPORT.md](FINAL_SECURITY_AUDIT_REPORT.md)).
 - **Overflow checks in release** — `overflow-checks = true` in the release profile causes arithmetic overflow to abort the WASM invocation rather than silently wrap.
 
 ### Authentication and Authorization
@@ -80,13 +80,14 @@ All storage keys are prefixed with the contract's domain symbol (max 9 chars, en
 
 ### Emergency Controls
 
-The `src/emergency_controls.rs` module supports:
+The `src/emergency_controls.rs` and `src/feature_flags.rs` modules support:
 
-- **Pause** — halts all state-modifying functions; reads remain available.
+- **Pause** — halts all state-modifying functions; reads remain available (`emergency_controls::pause_contract`).
+- **Feature-Flag Kill-Switches** — instant single-feature (`trigger_kill_switch`) and global (`set_global_kill_switch`) shutoffs callable by emergency operators, with admin-only restoration (see [docs/FEATURE_FLAGS.md](FEATURE_FLAGS.md)).
 - **Admin rotation** — transfers admin key via governance vote with timelock.
 - **Rate limiting** — per-player request caps enforced by `src/rate_limiter.rs`.
 
-See [docs/ROLLBACK_PROCEDURES.md](ROLLBACK_PROCEDURES.md) for the incident response runbook.
+See [docs/ROLLBACK_PROCEDURES.md](ROLLBACK_PROCEDURES.md) and [docs/MAINNET_LAUNCH_PLAN.md](MAINNET_LAUNCH_PLAN.md) for incident response and mainnet launch procedures, and [docs/FINAL_SECURITY_AUDIT_REPORT.md](FINAL_SECURITY_AUDIT_REPORT.md) for the pre-mainnet security audit findings and sign-off status.
 
 ---
 
@@ -106,7 +107,7 @@ See [docs/ROLLBACK_PROCEDURES.md](ROLLBACK_PROCEDURES.md) for the incident respo
 
 ## Security Checklist
 
-- [x] `#![forbid(unsafe_code)]` in `src/lib.rs`
+- [x] Zero `unsafe` code verified across `src/**/*.rs` (see [FINAL_SECURITY_AUDIT_REPORT.md](FINAL_SECURITY_AUDIT_REPORT.md))
 - [x] `overflow-checks = true` in release profile
 - [x] `panic = "abort"` in release profile
 - [x] All public functions call `require_auth()` before state changes

@@ -216,3 +216,118 @@ pub fn get_blueprint(env: &Env, blueprint_id: u64) -> Result<Blueprint, Blueprin
         .get(&BlueprintKey::Blueprint(blueprint_id))
         .ok_or(BlueprintError::BlueprintNotFound)
 }
+
+// ─── Blueprint Trading ────────────────────────────────────────────────────────
+
+/// Transfer a blueprint to a new owner (trade / gift).
+///
+/// Only the current soul-bound owner may initiate the transfer, and only
+/// unapplied blueprints can be traded. Emits `BlueprintTransferred`.
+pub fn transfer_blueprint(
+    env: &Env,
+    from: Address,
+    to: Address,
+    blueprint_id: u64,
+) -> Result<(), BlueprintError> {
+    from.require_auth();
+
+    let mut blueprint: Blueprint = env
+        .storage()
+        .persistent()
+        .get(&BlueprintKey::Blueprint(blueprint_id))
+        .ok_or(BlueprintError::BlueprintNotFound)?;
+
+    if blueprint.owner != from {
+        return Err(BlueprintError::NotOwner);
+    }
+
+    if blueprint.applied {
+        return Err(BlueprintError::AlreadyApplied);
+    }
+
+    blueprint.owner = to.clone();
+    env.storage()
+        .persistent()
+        .set(&BlueprintKey::Blueprint(blueprint_id), &blueprint);
+
+    env.events().publish(
+        (symbol_short!("blueprnt"), symbol_short!("xfrd")),
+        (from, to, blueprint_id),
+    );
+
+    Ok(())
+}
+
+// ─── Unlock Progression ───────────────────────────────────────────────────────
+
+/// A per-player counter tracking how many blueprints they have crafted.
+/// Used to gate access to higher-rarity recipe tiers.
+#[derive(Clone)]
+#[contracttype]
+pub enum BlueprintProgressKey {
+    CraftCount(Address),
+}
+
+/// Minimum blueprints a player must have crafted to unlock Uncommon recipes.
+pub const UNLOCK_UNCOMMON_THRESHOLD: u32 = 5;
+/// Minimum blueprints crafted to unlock Rare recipes.
+pub const UNLOCK_RARE_THRESHOLD: u32 = 20;
+
+fn increment_craft_count(env: &Env, owner: &Address) -> u32 {
+    let key = BlueprintProgressKey::CraftCount(owner.clone());
+    let count: u32 = env.storage().persistent().get(&key).unwrap_or(0);
+    let next = count.saturating_add(1);
+    env.storage().persistent().set(&key, &next);
+    next
+}
+
+/// Returns the number of blueprints crafted by this player.
+pub fn get_craft_count(env: &Env, owner: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&BlueprintProgressKey::CraftCount(owner.clone()))
+        .unwrap_or(0)
+}
+
+/// Returns whether the player has unlocked Uncommon rarity blueprints.
+pub fn has_unlocked_uncommon(env: &Env, owner: &Address) -> bool {
+    get_craft_count(env, owner) >= UNLOCK_UNCOMMON_THRESHOLD
+}
+
+/// Returns whether the player has unlocked Rare rarity blueprints.
+pub fn has_unlocked_rare(env: &Env, owner: &Address) -> bool {
+    get_craft_count(env, owner) >= UNLOCK_RARE_THRESHOLD
+}
+
+/// Craft a blueprint with progression tracking and rarity gating.
+///
+/// Identical to `craft_blueprint` but enforces unlock thresholds: Uncommon
+/// blueprints require ≥ `UNLOCK_UNCOMMON_THRESHOLD` prior crafts, Rare
+/// blueprints require ≥ `UNLOCK_RARE_THRESHOLD`.
+pub fn craft_blueprint_gated(
+    env: &Env,
+    owner: Address,
+    components: Vec<Symbol>,
+) -> Result<u64, BlueprintError> {
+    owner.require_auth();
+
+    if components.len() < MIN_COMPONENTS {
+        return Err(BlueprintError::InvalidComponents);
+    }
+
+    // Check progression gate before minting.
+    let rarity = rarity_from_components(components.len());
+    match rarity {
+        BlueprintRarity::Uncommon if !has_unlocked_uncommon(env, &owner) => {
+            return Err(BlueprintError::InvalidComponents);
+        }
+        BlueprintRarity::Rare if !has_unlocked_rare(env, &owner) => {
+            return Err(BlueprintError::InvalidComponents);
+        }
+        _ => {}
+    }
+
+    let id = mint_blueprint(env, &owner, components)?;
+    increment_craft_count(env, &owner);
+    Ok(id)
+}

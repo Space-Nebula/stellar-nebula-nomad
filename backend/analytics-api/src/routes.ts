@@ -98,6 +98,21 @@ export const createAnalyticsRouter = (collector: MetricsCollector): Router => {
     const csvData = collector.generateCsv(section, extractTimeframeQuery(req));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename=analytics_${section}.csv`);
+  const ALLOWED_CSV_SECTIONS = new Set([
+    'overview',
+    'economic',
+    'user',
+    'game',
+    'social',
+    'system',
+  ]);
+
+  router.get('/export-csv', (req: AuthenticatedRequest, res: Response) => {
+    const rawSection = typeof req.query.section === 'string' ? req.query.section.trim() : 'overview';
+    const section = ALLOWED_CSV_SECTIONS.has(rawSection) ? rawSection : 'overview';
+    const csvData = collector.generateCsv(section);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="analytics_${section}.csv"`);
     res.send(csvData);
   });
 

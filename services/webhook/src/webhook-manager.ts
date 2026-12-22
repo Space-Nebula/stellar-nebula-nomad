@@ -10,6 +10,47 @@ import {
 } from "./types";
 import { Database } from "./database";
 
+const FORBIDDEN_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Validate a webhook callback URL to prevent SSRF against localhost,
+ * cloud metadata endpoints (169.254.169.254), and RFC1918 private networks.
+ */
+export function validateWebhookUrl(rawUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid webhook URL");
+  }
+
+  const isProd = process.env.NODE_ENV === "production";
+  if (parsed.protocol !== "https:" && (isProd || parsed.protocol !== "http:")) {
+    throw new Error("Webhook URL must use HTTPS");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Webhook URL must not contain embedded credentials");
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    /^fe80:/i.test(host)
+  ) {
+    throw new Error("Webhook URL host is not permitted");
+  }
+}
+
 export class WebhookManager {
   private db: Database;
   private config: WebhookConfig;
@@ -34,6 +75,7 @@ export class WebhookManager {
     events: string[],
     filters?: EventFilter[],
   ): Promise<WebhookRegistration> {
+    validateWebhookUrl(url);
     const webhook: WebhookRegistration = {
       id: this.generateId(),
       url,
@@ -55,6 +97,9 @@ export class WebhookManager {
     id: string,
     updates: Partial<WebhookRegistration>,
   ): Promise<void> {
+    if (updates.url !== undefined) {
+      validateWebhookUrl(updates.url);
+    }
     await this.db.updateWebhook(id, updates);
   }
 
@@ -164,6 +209,7 @@ export class WebhookManager {
     try {
       const response = await axios.post(webhook.url, payload, {
         timeout: this.config.timeout,
+        maxRedirects: 0,
         headers: {
           "Content-Type": "application/json",
           "X-Webhook-Signature": payload.signature,
@@ -258,7 +304,16 @@ export class WebhookManager {
    * Get nested value from object
    */
   private getNestedValue(obj: any, path: string): any {
-    return path.split(".").reduce((current, key) => current?.[key], obj);
+    return path.split(".").reduce((current, key) => {
+      if (
+        current == null ||
+        FORBIDDEN_PATH_SEGMENTS.has(key) ||
+        !Object.prototype.hasOwnProperty.call(current, key)
+      ) {
+        return undefined;
+      }
+      return current[key];
+    }, obj);
   }
 
   /**

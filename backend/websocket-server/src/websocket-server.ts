@@ -49,6 +49,7 @@ export class GameWebSocketServer {
       this.wss = new WebSocketServer({
         port: this.config.port,
         host: this.config.host,
+        maxPayload: 64 * 1024,
       });
 
       this.wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {

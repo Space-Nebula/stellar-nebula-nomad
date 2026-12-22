@@ -63,7 +63,6 @@ mod player_segmentation;
 mod pvp_combat;
 /// Server-side anti-cheat detection, scoring, review and appeals for PvP (Issue #593).
 pub mod anti_cheat;
-mod referral_system;
 /// Referral codes, tracking, rewards and anti-abuse (#701).
 pub mod referral_system;
 /// Rate-limited resource minting and the player balance ledger.
@@ -89,10 +88,19 @@ mod data_exporter;
 mod dex_integration;
 mod difficulty_curve;
 mod difficulty_scaler;
-pub use difficulty_scaler::{DifficultyError, DifficultyResult, RarityWeights};
+pub use difficulty_scaler::{
+    DifficultyError, DifficultyMetrics, DifficultyResult, RarityWeights,
+};
+/// Config-updater types (#736); use the `cfg_*` entry points to mutate them.
+pub use config_updater::{
+    ConfigAudit, ConfigError, ConfigUpdate, LiveConfig, PendingConfig, UpdaterConfig,
+    CONFIG_DELAY_SECONDS, DEFAULT_MIN_APPROVALS, MAX_BATCH_PARAMS,
+};
 pub mod dynamic_pricing;
 pub mod emergency_controls;
 pub mod event_framework;
+/// Feature flags for gradual rollouts, A/B experiments, and emergency kill-switches (#723).
+pub mod feature_flags;
 #[cfg(test)]
 mod event_gas_tests;
 /// Shared on-chain event emission helpers and severity levels.
@@ -122,15 +130,25 @@ mod yield_farming;
 
 mod bounty_board;
 mod contract_versioning;
+/// Provably-fair loot boxes with rarity tiers and duplicate protection (#738).
+mod loot_system;
+pub use loot_system::{
+    LootBoxType as BoxLootBoxType, LootEntry as BoxLootEntry, LootError as BoxLootError,
+    LootRarity as BoxLootRarity, LootResult as BoxLootResult, SpecialItem, SpecialRoll,
+    DEFAULT_PITY_THRESHOLD, DUPLICATE_REFUND_TOKENS,
+};
 mod gas_recovery;
 mod recycling_crafter;
 
 mod anomaly_classifier;
 mod audit_logger;
+/// Runtime configuration updates with validation, rollback and audit trail (#736).
+mod config_updater;
 mod energy_manager;
 mod environment_simulator;
 mod escrow_trader;
 mod exploration_heatmap;
+pub use exploration_heatmap::{CellHeat, HeatSnapshot, HeatmapError, HeatmapSummary};
 mod fractional_resources;
 mod fraud_detection;
 mod mission_generator;
@@ -232,7 +250,11 @@ pub use reputation::{
 /// family of contract entry points (Issue #586).
 pub use access_control::AccessControlError;
 pub use analytics::{AnalyticsError, GlobalStats};
-pub use blueprint_factory::{Blueprint, BlueprintError, BlueprintRarity};
+pub use blueprint_factory::{
+    apply_blueprint_to_ship, batch_craft_blueprints, craft_blueprint, craft_blueprint_gated,
+    get_blueprint, get_craft_count, has_unlocked_rare, has_unlocked_uncommon, transfer_blueprint,
+    Blueprint, BlueprintError, BlueprintRarity, UNLOCK_RARE_THRESHOLD, UNLOCK_UNCOMMON_THRESHOLD,
+};
 pub use content_tools::{
     ContentMetadata, ContentToolsError, CreatedContent, MarketplaceListing, PurchaseResult,
     RevenueSplitConfig, VoteResult, CONTENT_TYPE_EVENT, CONTENT_TYPE_MISSION, CONTENT_TYPE_NEBULA,
@@ -317,7 +339,7 @@ pub use resource_minter::{
     resource_type_to_symbol, total_minted, AssetId, MinterError, MinterKey, ResourceKey,
     ResourceMinterContract, ResourceRecord, ResourceType,
 };
-pub use session_manager::{Session, SessionError};
+pub use session_manager::{Session, SessionError, SessionState};
 pub use ship_abilities::{
     get_abilities_for_type, get_ability_states, init_combat_abilities, is_ability_ready,
     tick_cooldowns, use_ability, Ability, AbilityEffect, AbilityKey, AbilityState,
@@ -338,9 +360,10 @@ pub use bounty_board::{
     DEFAULT_BOUNTY_EXPIRY, MAX_ACTIVE_BOUNTIES,
 };
 pub use contract_versioning::{
-    check_compatibility, get_migration_record, get_version, initialize_version,
-    is_auto_migrate_enabled, migrate_data, set_auto_migrate, MigrationRecord, VersioningError,
-    CURRENT_VERSION, MIGRATION_BATCH_SIZE,
+    check_compatibility, get_migration_record, get_rollback_record, get_upgrade_path, get_version,
+    initialize_version, is_auto_migrate_enabled, migrate_data, register_upgrade_path,
+    rollback_migration, set_auto_migrate, set_min_compatible_version, set_version, MigrationRecord,
+    RollbackRecord, UpgradePath, VersioningError,
 };
 pub use dex_integration::{
     buy_offer, cancel_listing, get_open_offers, harvest_and_list, list_at_market, list_resource,
@@ -356,8 +379,10 @@ pub use dynamic_pricing::{
     DEFAULT_SUPPLY_DEMAND_ADJ_BPS, MAX_HISTORY_ENTRIES, MAX_SMOOTHING_BPS, MAX_VOLATILITY_BAND_BPS,
 };
 pub use emergency_controls::{
-    emergency_withdraw, execute_unpause, get_admins, initialize_admins, is_paused, pause_contract,
-    require_not_paused, schedule_unpause, EmergencyError, UNPAUSE_DELAY,
+    admin_override_pause_state, emergency_withdraw, execute_unpause, get_admins,
+    get_failure_count, get_incident, get_incident_count, initialize_admins, is_paused,
+    log_incident, pause_contract, record_failure, require_not_paused, schedule_unpause,
+    set_circuit_breaker, CircuitBreakerConfig, EmergencyError, IncidentRecord, UNPAUSE_DELAY,
 };
 pub use gas_recovery::{
     get_refund_request, initialize_refund, process_refund_batch, request_refund,
@@ -394,10 +419,11 @@ pub use anomaly_classifier::{
     AnomalyError, ClassificationRecord,
 };
 pub use audit_logger::{
-    get_audit_count, get_audit_retention, get_retained_audit_count, log_audit_event,
-    oldest_audit_id, prune_audit_logs, query_audit_logs, set_audit_retention, AuditEntry,
-    AuditLoggerError, RetentionPolicy, DEFAULT_AUDIT_RETENTION_SECS, DEFAULT_MAX_AUDIT_ENTRIES,
-    MAX_QUERY_LIMIT,
+    generate_audit_report, get_audit_count, get_audit_retention, get_retained_audit_count,
+    log_access_attempt, log_admin_action, log_audit_event, log_config_change,
+    log_critical_operation, log_security_event, oldest_audit_id, prune_audit_logs,
+    query_audit_logs, set_audit_retention, AuditEntry, AuditLoggerError, AuditReport,
+    RetentionPolicy, DEFAULT_AUDIT_RETENTION_SECS, DEFAULT_MAX_AUDIT_ENTRIES, MAX_QUERY_LIMIT,
 };
 pub use energy_manager::{
     apply_passive_regen, consume_energy, get_energy_balance, get_regen_rate, recharge_energy,
@@ -451,6 +477,12 @@ pub use alliance_manager::{
     join_alliance, kick_member, leave_alliance, propose_relation, set_member_role,
     transfer_leadership, Alliance, AllianceBenefits, AllianceError, AllianceObjective,
     AllianceRole, DiplomaticStatus, MembershipRecord, MAX_MEMBERS_PER_ALLIANCE, MAX_MEMBER_CAP,
+};
+pub use clan_wars::{
+    check_victory_conditions, claim_territory, declare_war, declare_war_full,
+    distribute_war_rewards, get_territory, get_war, get_war_count, record_battle_result,
+    resolve_battle, resolve_battle_with, transfer_territory, BattleStrategy, Territory,
+    WarDeclaration, WarRecord, WarStatus,
 };
 pub use guild_economy::{
     claim_quest_reward_share, create_treasury_proposal, execute_proposal, get_guild_tax_rate,
@@ -1437,6 +1469,56 @@ impl NebulaNomadContract {
     /// Retrieve session data by ID.
     pub fn get_session(env: Env, session_id: u64) -> Result<Session, SessionError> {
         session_manager::get_session(&env, session_id)
+    }
+
+    /// Start a session bound to a device identifier (multi-device tracking).
+    pub fn start_session_with_device(
+        env: Env,
+        owner: Address,
+        ship_id: u64,
+        device_id: Symbol,
+    ) -> Result<u64, SessionError> {
+        session_manager::start_session_with_device(&env, owner, ship_id, device_id)
+    }
+
+    /// Refresh session TTL/token window.
+    pub fn refresh_session(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        device_id: Symbol,
+    ) -> Result<Session, SessionError> {
+        session_manager::refresh_session(&env, owner, session_id, device_id)
+    }
+
+    /// Persist an opaque session state marker for cross-device resume.
+    pub fn persist_session_state(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        state_ref: Symbol,
+    ) -> Result<(), SessionError> {
+        session_manager::persist_session_state(&env, owner, session_id, state_ref)
+    }
+
+    /// Read persisted session state marker.
+    pub fn get_session_state(env: Env, session_id: u64) -> Option<SessionState> {
+        session_manager::get_session_state(&env, session_id)
+    }
+
+    /// List active session IDs for a player.
+    pub fn list_player_sessions(env: Env, owner: Address) -> Vec<u64> {
+        session_manager::list_player_sessions(&env, owner)
+    }
+
+    /// Touch/heartbeat a session.
+    pub fn touch_session(
+        env: Env,
+        owner: Address,
+        session_id: u64,
+        device_id: Symbol,
+    ) -> Result<(), SessionError> {
+        session_manager::touch_session(&env, owner, session_id, device_id)
     }
 
     // ─── Blueprint Factory ────────────────────────────────────────────────
@@ -4816,6 +4898,214 @@ impl NebulaNomadContract {
         reason: Symbol,
     ) -> Result<(), AntiCheatError> {
         anti_cheat::resolve_appeal(&env, &admin, appeal_id, approve, reason)
+    }
+
+    // ─── Runtime configuration (#736) ─────────────────────────────────────
+
+    /// Initialise the config updater (admin, signers, time lock, approvals).
+    pub fn cfg_initialize(
+        env: Env,
+        admin: Address,
+        signers: Vec<Address>,
+        delay_seconds: u64,
+        min_approvals: u32,
+    ) -> Result<(), ConfigError> {
+        config_updater::initialize_config(
+            &env,
+            &admin,
+            signers,
+            delay_seconds,
+            min_approvals,
+        )
+    }
+
+    /// Enable strict parameter validation and allowlist a parameter.
+    pub fn cfg_set_allowed_param(
+        env: Env,
+        admin: Address,
+        param: Symbol,
+        allowed: bool,
+    ) -> Result<(), ConfigError> {
+        config_updater::set_allowed_param(&env, &admin, param, allowed)
+    }
+
+    pub fn cfg_allowed_params(env: Env) -> Vec<Symbol> {
+        config_updater::get_allowed_params(&env)
+    }
+
+    /// Propose a new live value; becomes active only after approval + delay.
+    pub fn cfg_propose(
+        env: Env,
+        caller: Address,
+        param: Symbol,
+        value: BytesN<64>,
+    ) -> Result<(), ConfigError> {
+        config_updater::update_config(&env, &caller, param, value)
+    }
+
+    pub fn cfg_approve(
+        env: Env,
+        signer: Address,
+        param: Symbol,
+    ) -> Result<u32, ConfigError> {
+        config_updater::approve_config_update(&env, &signer, param)
+    }
+
+    /// Apply the approved, time-locked proposal (admin or signer only).
+    pub fn cfg_apply(
+        env: Env,
+        caller: Address,
+        param: Symbol,
+    ) -> Result<LiveConfig, ConfigError> {
+        config_updater::apply_config_update_authorized(&env, &caller, param)
+    }
+
+    /// Cancel a pending proposal (admin only).
+    pub fn cfg_cancel(env: Env, admin: Address, param: Symbol) -> Result<(), ConfigError> {
+        config_updater::rollback_config(&env, &admin, param)
+    }
+
+    /// Restore the previous live value (admin only).
+    pub fn cfg_rollback_value(
+        env: Env,
+        admin: Address,
+        param: Symbol,
+    ) -> Result<LiveConfig, ConfigError> {
+        config_updater::rollback_config_value(&env, &admin, param)
+    }
+
+    pub fn cfg_get_value(env: Env, param: Symbol) -> Option<BytesN<64>> {
+        config_updater::get_config_value(&env, param)
+    }
+
+    pub fn cfg_history(env: Env, param: Symbol) -> Vec<LiveConfig> {
+        config_updater::get_config_history(&env, param)
+    }
+
+    pub fn cfg_audit(env: Env, limit: u32) -> Vec<ConfigAudit> {
+        config_updater::get_audit_log(&env, limit)
+    }
+
+    // ─── Loot boxes and duplicate protection (#738) ──────────────────────
+
+    pub fn loot_set_admin(env: Env, admin: Address) -> Result<(), BoxLootError> {
+        loot_system::set_loot_admin(&env, &admin)
+    }
+
+    pub fn loot_create_box(
+        env: Env,
+        admin: Address,
+        name: String,
+        cost_loot_tokens: u64,
+        entries: Vec<BoxLootEntry>,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::create_box_type(&env, &admin, name, cost_loot_tokens, entries)
+    }
+
+    /// Grant earn-only loot tokens (admin/game-logic caller only).
+    pub fn loot_grant_tokens(
+        env: Env,
+        admin: Address,
+        player: Address,
+        amount: u64,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::grant_loot_tokens(&env, &admin, &player, amount)
+    }
+
+    /// Register a unique special item with a rarity tier.
+    pub fn loot_register_item(
+        env: Env,
+        admin: Address,
+        name: String,
+        rarity: BoxLootRarity,
+        resource_type: ResourceType,
+        amount: u64,
+    ) -> Result<u64, BoxLootError> {
+        loot_system::register_special_item(&env, &admin, name, rarity, resource_type, amount)
+    }
+
+    /// Roll a special item from client-supplied entropy plus the pity counter.
+    pub fn loot_roll_special(
+        env: Env,
+        player: Address,
+        entropy: BytesN<32>,
+    ) -> Result<SpecialRoll, BoxLootError> {
+        loot_system::roll_special_item(&env, &player, entropy)
+    }
+
+    /// Take ownership of a special item; duplicates become loot tokens.
+    pub fn loot_claim_special(
+        env: Env,
+        player: Address,
+        item_id: u64,
+    ) -> Result<bool, BoxLootError> {
+        loot_system::claim_special_item(&env, &player, item_id)
+    }
+
+    pub fn loot_pity(env: Env, player: Address) -> u64 {
+        loot_system::get_pity_counter(&env, &player)
+    }
+
+    // ─── Exploration heatmap (#740) ───────────────────────────────────────
+
+    pub fn heat_record_visit(env: Env, x: u32, y: u32) -> Result<(), HeatmapError> {
+        exploration_heatmap::record_visit(&env, x, y)
+    }
+
+    pub fn heat_summary(env: Env) -> HeatmapSummary {
+        exploration_heatmap::summary(&env)
+    }
+
+    pub fn heat_top_cells(env: Env, top_n: u32) -> Vec<CellHeat> {
+        exploration_heatmap::top_popular_cells(&env, top_n)
+    }
+
+    pub fn heat_export_grid(env: Env) -> Vec<u64> {
+        exploration_heatmap::export_grid(&env)
+    }
+
+    pub fn heat_opportunities(env: Env, limit: u32) -> Result<Vec<CellHeat>, HeatmapError> {
+        exploration_heatmap::discovery_opportunities(&env, limit)
+    }
+
+    pub fn heat_snapshot(env: Env, label: Symbol) -> Result<u64, HeatmapError> {
+        exploration_heatmap::record_snapshot(&env, label)
+    }
+
+    pub fn heat_get_snapshot(env: Env, id: u64) -> Result<HeatSnapshot, HeatmapError> {
+        exploration_heatmap::get_snapshot(&env, id)
+    }
+
+    // ─── Difficulty metrics and rewards (#737) ───────────────────────────
+
+    pub fn diff_record_outcome(
+        env: Env,
+        player_level: u32,
+        won: bool,
+    ) -> Result<DifficultyMetrics, DifficultyError> {
+        difficulty_scaler::record_difficulty_outcome(&env, player_level, won)
+    }
+
+    pub fn diff_metrics(
+        env: Env,
+        player_level: u32,
+    ) -> Result<DifficultyMetrics, DifficultyError> {
+        difficulty_scaler::get_difficulty_metrics(&env, player_level)
+    }
+
+    pub fn diff_reward(
+        env: Env,
+        player_level: u32,
+        base_reward: u64,
+    ) -> Result<u64, DifficultyError> {
+        difficulty_scaler::calculate_reward(&env, player_level, base_reward)
+    }
+
+    pub fn diff_adaptive(
+        env: Env,
+        player_level: u32,
+    ) -> Result<DifficultyResult, DifficultyError> {
+        difficulty_scaler::calculate_adaptive_difficulty(&env, player_level)
     }
 }
 

@@ -19,6 +19,7 @@ alerting:
 # duplicate alert definitions across loaded rule files.
 rule_files:
   - 'alert-rules.yml'
+  - 'mainnet-alerts.yml'
   - '../backup-monitoring.yml'
 
 # Scrape configurations

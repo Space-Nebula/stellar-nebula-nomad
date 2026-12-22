@@ -1,0 +1,118 @@
+# Production Mainnet SLO & Launch Safety Alert Rules (#721)
+# Uses metrics exported by `monitoring/exporters/contract_exporter.py` and node-exporter.
+
+groups:
+  - name: mainnet-contract-slo
+    interval: 15s
+    rules:
+      # Tighter mainnet launch SLO: error rate > 2% triggers automatic rollout halt
+      - alert: MainnetContractSloBurnRate
+        expr: |
+          (
+            rate(nebula_contract_errors_total[5m])
+            /
+            clamp_min(rate(nebula_contract_invocations_total[5m]), 0.001)
+          ) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: contract
+        annotations:
+          summary: "Mainnet contract error rate above 2% launch halt threshold"
+          description: "Contract error ratio exceeded 2% for 5 minutes. Halt rollout and consider feature-flag kill-switch."
+          runbook: "docs/MAINNET_LAUNCH_PLAN.md#7-tiered-rollback--incident-response-procedures"
+
+      # No successful contract health probe in > 3 minutes
+      - alert: MainnetContractStaleHeartbeat
+        expr: (time() - nebula_contract_last_success_timestamp) > 180
+        for: 1m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: contract
+        annotations:
+          summary: "Mainnet contract heartbeat stale (> 3m)"
+          description: "No successful contract invocation/probe recorded in the last 180 seconds."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"
+
+      # Soroban transaction failure burst (> 2% over 5m)
+      - alert: MainnetSorobanTxFailureBurst
+        expr: |
+          (
+            rate(soroban_tx_failure_total[5m])
+            /
+            clamp_min(rate(soroban_tx_success_total[5m]) + rate(soroban_tx_failure_total[5m]), 0.001)
+          ) > 0.02
+        for: 3m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: soroban
+        annotations:
+          summary: "Mainnet Soroban transaction failure rate > 2%"
+          description: "Soroban transaction failures exceeded 2% over 5 minutes; inspect RPC health and contract events."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"
+
+      # Horizon RPC p99 latency > 2.5s warning (matches Mainnet SLO table)
+      - alert: MainnetHorizonLatencyDegraded
+        expr: |
+          histogram_quantile(0.99, rate(horizon_request_duration_seconds_bucket[5m])) > 2.5
+        for: 5m
+        labels:
+          severity: warning
+          environment: prod
+          network: mainnet
+          component: rpc
+        annotations:
+          summary: "Mainnet Horizon RPC p99 latency > 2.5s"
+          description: "Horizon RPC p99 latency exceeded 2.5s for 5 minutes; verify primary/fallback RPC endpoints."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"
+
+  - name: mainnet-infrastructure-slo
+    interval: 30s
+    rules:
+      # Any mainnet scrape target unavailable for > 1m
+      - alert: MainnetExporterTargetDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: infrastructure
+        annotations:
+          summary: "Mainnet monitoring target {{ $labels.job }} down"
+          description: "Prometheus target {{ $labels.instance }} ({{ $labels.job }}) has been unreachable for > 1 minute."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"
+
+      # Backup RPO breach (> 26 hours since last verified backup)
+      - alert: MainnetBackupRpoBreach
+        expr: (time() - backup_last_success_timestamp) > 93600
+        for: 5m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: backup
+        annotations:
+          summary: "Mainnet backup RPO warning (> 26h since last successful backup)"
+          description: "No successful backup recorded in over 26 hours. Inspect backup cron and S3 replication."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"
+
+      # Critical host disk headroom (< 10% free)
+      - alert: MainnetDiskHeadroomCritical
+        expr: (node_filesystem_avail_bytes / clamp_min(node_filesystem_size_bytes, 1)) < 0.10
+        for: 5m
+        labels:
+          severity: critical
+          environment: prod
+          network: mainnet
+          component: infrastructure
+        annotations:
+          summary: "Mainnet host disk headroom below 10%"
+          description: "Available disk space on {{ $labels.instance }} dropped below 10%."
+          runbook: "docs/MAINNET_INFRASTRUCTURE_RUNBOOK.md"

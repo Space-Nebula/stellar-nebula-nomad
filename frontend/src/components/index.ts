@@ -2,6 +2,7 @@
 export * from './display/ShipCard';
 export * from './display/ResourceDisplay';
 export * from './display/NebulaVisualization';
+export * from './display/ExplorationHeatmap';
 export * from './display/LeaderboardTable';
 export * from './display/AchievementBadge';
 
@@ -30,6 +31,7 @@ export * from './feedback/ConfirmDialog';
 
 // Admin / safety components
 export * from './AntiCheatReviewDashboard';
+export * from './FeatureFlagDashboard';
 // Seasonal content components
 export * from './SeasonalDashboard';
 // Guild cooperation
