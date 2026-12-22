@@ -306,6 +306,7 @@ pub use anti_cheat::{
     Severity as AntiCheatSeverity, APPEAL_WINDOW_SECS as DEFAULT_APPEAL_WINDOW_SECS,
     DEFAULT_PERMANENT_BAN_THRESHOLD, DEFAULT_REVIEW_THRESHOLD, DEFAULT_TEMP_BAN_THRESHOLD,
     DEFAULT_WARNING_THRESHOLD, MAX_SCORE as ANTI_CHEAT_MAX_SCORE,
+};
 // Issue #592 — combat replay storage, playback and sharing.
 pub use combat_replay::{
     deserialize_replay, get_replay, get_replay_bundle, get_replay_by_share, get_replay_frame,
@@ -2768,7 +2769,7 @@ impl NebulaNomadContract {
     pub fn match_constellation(
         env: Env,
         observed: Vec<BytesN<32>>,
-    ) -> Result<MatchResult, ConstellationError> {
+    ) -> Result<constellation_mapper::MatchResult, ConstellationError> {
         constellation_mapper::match_constellation(&env, &observed)
     }
 
