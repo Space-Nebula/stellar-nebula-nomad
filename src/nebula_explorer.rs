@@ -37,17 +37,6 @@ pub struct NebulaCell {
     pub energy: u32,
 }
 
-/// Placeholder for nebula scan result (see issue #1).
-#[derive(Clone)]
-#[contracttype]
-pub struct NebulaLayout {
-    pub width: u32,
-    pub height: u32,
-    pub cells: Vec<NebulaCell>,
-    pub seed: BytesN<32>,
-    pub timestamp: u64,
-    pub total_energy: u32,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 #[contracttype]

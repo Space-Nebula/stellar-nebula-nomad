@@ -27,6 +27,7 @@ use crate::gas_optimized_compute::{
     GOLDEN_GAMMA,
 };
 use crate::rate_limiter::{check_rate_limit, Operation, RateLimitError};
+use crate::nebula_explorer::NebulaCell;
 
 // ── Constants ────────────────────────────────────────────────
 
@@ -126,6 +127,18 @@ pub struct Anomaly {
     pub rarity: u64,
     pub anomaly_type: AnomalyType,
     pub resource_class: ResourceClass,
+}
+
+/// Placeholder for nebula scan result (see issue #1).
+#[derive(Clone)]
+#[contracttype]
+pub struct NebulaLayout {
+    pub width: u32,
+    pub height: u32,
+    pub cells: Vec<NebulaCell>,
+    pub seed: BytesN<32>,
+    pub timestamp: u64,
+    pub total_energy: u32,
 }
 
 #[contracttype]

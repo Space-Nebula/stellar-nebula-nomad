@@ -3,7 +3,7 @@
 use soroban_sdk::{contracterror, contracttype, symbol_short, Address, Env, Symbol};
 
 use crate::health_monitor;
-use crate::nebula_explorer::NebulaLayout;
+use crate::nebula_gen::NebulaLayout;
 use crate::ship_nft;
 
 pub const MAX_LEVEL: u32 = 200;
