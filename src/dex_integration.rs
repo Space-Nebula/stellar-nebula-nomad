@@ -99,7 +99,7 @@ pub fn harvest_and_list(
     env: &Env,
     player: &Address,
     ship_id: u64,
-    layout: &crate::nebula_explorer::NebulaLayout,
+    layout: &crate::nebula_gen::NebulaLayout,
     resource: &Symbol,
     min_price: i128,
 ) -> Result<(HarvestResult, DexOffer), HarvestError> {
@@ -114,7 +114,7 @@ fn harvest_and_list_unguarded(
     env: &Env,
     player: &Address,
     ship_id: u64,
-    layout: &crate::nebula_explorer::NebulaLayout,
+    layout: &crate::nebula_gen::NebulaLayout,
     resource: &Symbol,
     min_price: i128,
 ) -> Result<(HarvestResult, DexOffer), HarvestError> {
@@ -609,7 +609,7 @@ pub fn list_at_market(
     env: &Env,
     player: &Address,
     ship_id: u64,
-    layout: &crate::nebula_explorer::NebulaLayout,
+    layout: &crate::nebula_gen::NebulaLayout,
     resource: &Symbol,
 ) -> Result<(HarvestResult, DexOffer, i128), DynamicListError> {
     let price = crate::dynamic_pricing::listing_price(env, resource.clone())?;

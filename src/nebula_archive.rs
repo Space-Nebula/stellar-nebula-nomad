@@ -3,7 +3,7 @@ use soroban_sdk::{
     Address, BytesN, Env, Vec,
 };
 
-use crate::nebula_explorer::NebulaLayout;
+use crate::nebula_gen::NebulaLayout;
 
 /// Compressed archive entry for historical nebula layouts
 #[derive(Clone)]

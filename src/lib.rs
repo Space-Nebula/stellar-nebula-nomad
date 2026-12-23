@@ -38,8 +38,9 @@ pub use crate::input_validation::{
     checked_region_offset, validate_region_id, validate_seed, ValidationError, MAX_REGION_ID,
 };
 pub use crate::nebula_explorer::{
-    validate_scan_inputs, CellType, NebulaCell, NebulaLayout, Rarity, GRID_SIZE, TOTAL_CELLS,
+    validate_scan_inputs, CellType, NebulaCell, Rarity, GRID_SIZE, TOTAL_CELLS,
 };
+pub use crate::nebula_gen::NebulaLayout;
 
 pub mod access_control;
 mod analytics;
