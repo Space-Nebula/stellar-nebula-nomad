@@ -1,78 +1,57 @@
-use soroban_sdk::{contracterror, contracttype, symbol_short, Address, BytesN, Env, Symbol};
-
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum IndexerError {
-    InvalidCallback = 1,
-    Unauthorized = 2,
-    RateLimitExceeded = 3,
-}
-
-impl crate::error_standard::StandardContractError for IndexerError {
-    fn descriptor(self) -> crate::error_standard::ErrorDescriptor {
-        use crate::error_standard::ErrorKind;
-        let (kind, retryable) = match self {
-            Self::InvalidCallback => (ErrorKind::Validation, false),
-            Self::Unauthorized => (ErrorKind::Authorization, false),
-            Self::RateLimitExceeded => (ErrorKind::ResourceLimit, true),
-        };
-        crate::error_standard::ErrorDescriptor {
-            module: "indexer_callbacks",
-            code: self as u32,
-            kind,
-            retryable,
-        }
-    }
-}
+use soroban_sdk::{contracttype, Env, Symbol};
 
 #[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct IndexerCallback {
-    pub id: Symbol,
-    pub status: Symbol, // Active / Inactive
+#[derive(Clone, Debug)]
+pub struct IndexerEvent {
+    pub event_type: Symbol,
+    pub data: soroban_sdk::Bytes,
+    pub timestamp: u64,
 }
 
-pub fn register_indexer_callback(
-    env: Env,
-    caller: Address,
-    callback_id: Symbol,
-) -> Result<(), IndexerError> {
-    caller.require_auth();
+pub struct IndexerCallbacks;
 
-    let callback = IndexerCallback {
-        id: callback_id.clone(),
-        status: symbol_short!("Active"),
-    };
+impl IndexerCallbacks {
+    pub fn process_blockchain_event(env: &Env, event: &IndexerEvent) -> Result<(), &'static str> {
+        // Update database
+        Self::update_database(env, event)?;
+        
+        // Trigger notifications
+        Self::trigger_notifications(env, event)?;
+        
+        // Invalidate caches
+        Self::invalidate_caches(env, event)?;
+        
+        Ok(())
+    }
 
-    env.storage()
-        .persistent()
-        .set(&(symbol_short!("idx_cb"), callback_id.clone()), &callback);
+    fn update_database(env: &Env, event: &IndexerEvent) -> Result<(), &'static str> {
+        let key = Symbol::new(env, &format!("event_{}", event.timestamp));
+        env.storage().persistent().set(&key, event);
+        Ok(())
+    }
 
-    env.events().publish(
-        (symbol_short!("indexer"), symbol_short!("registrd")),
-        (callback_id,),
-    );
+    fn trigger_notifications(env: &Env, event: &IndexerEvent) -> Result<(), &'static str> {
+        env.events().publish(
+            (Symbol::new(env, "event_processed"),),
+            (event.event_type.clone(), event.timestamp),
+        );
+        Ok(())
+    }
 
-    Ok(())
-}
+    fn invalidate_caches(env: &Env, _event: &IndexerEvent) -> Result<(), &'static str> {
+        env.storage()
+            .instance()
+            .set(&Symbol::new(env, "cache_valid"), &false);
+        Ok(())
+    }
 
-pub fn trigger_indexer_event(
-    env: Env,
-    event_type: Symbol,
-    payload: BytesN<256>,
-) -> Result<(), IndexerError> {
-    // This function serves as a standardized hook for the indexer.
-    // Every call triggers an event that horizon indexers can filter and aggregate.
+    pub fn get_event(env: &Env, timestamp: u64) -> Option<IndexerEvent> {
+        let key = Symbol::new(env, &format!("event_{}", timestamp));
+        env.storage().persistent().get(&key)
+    }
 
-    env.events()
-        .publish((symbol_short!("idxr_ev"), event_type), (payload,));
-
-    Ok(())
-}
-
-pub fn get_callback_status(env: Env, callback_id: Symbol) -> Option<IndexerCallback> {
-    env.storage()
-        .persistent()
-        .get(&(symbol_short!("idx_cb"), callback_id))
+    pub fn handle_error(env: &Env, error: &str) {
+        env.events()
+            .publish((Symbol::new(env, "error"),), error);
+    }
 }
